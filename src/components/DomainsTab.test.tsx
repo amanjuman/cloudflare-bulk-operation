@@ -72,8 +72,50 @@ describe("DomainsTab", () => {
     expect(writeText).toHaveBeenLastCalledWith("alpha.com\tkim.ns\trita.ns\nbravo.net\tkim.ns\trita.ns\ncharlie.org\tuma.ns\tzed.ns");
     await user.click(screen.getByRole("checkbox", { name: "Select bravo.net" }));
     expect(screen.getByText(/1 selected/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Copy nameservers" }));
+    await user.click(screen.getByRole("button", { name: /Copy nameservers|Copied/ }));
     expect(writeText).toHaveBeenLastCalledWith("bravo.net\tkim.ns\trita.ns");
+  });
+
+  it("confirms on the button and under the toolbar right after copying", async () => {
+    stub();
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.click(screen.getByRole("button", { name: "Copy nameservers" }));
+    expect(await screen.findByRole("button", { name: "✓ Copied" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Action result" })).toHaveTextContent("Copied nameservers for 3 domains.");
+  });
+
+  it("confirms the CSV download the same way", async () => {
+    stub();
+    const user = userEvent.setup();
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(click).toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "✓ Downloaded" })).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Action result" })).toHaveTextContent("Downloaded a CSV of 3 domains.");
+  });
+
+  it("puts the button label back after a moment", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      stub();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+      render(<DomainsTab accounts={[A1]} credentials={creds} />);
+      await screen.findByText("alpha.com");
+      await user.click(screen.getByRole("button", { name: "Copy nameservers" }));
+      await screen.findByRole("button", { name: "✓ Copied" });
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(await screen.findByRole("button", { name: "Copy nameservers" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("selects exactly the shown rows with the header checkbox", async () => {

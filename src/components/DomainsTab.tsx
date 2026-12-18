@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Account } from "../lib/api";
 import type { Credentials } from "../lib/credentials";
 import { downloadText, toCsv } from "../lib/csv";
@@ -28,7 +28,17 @@ export function DomainsTab({ accounts, credentials }: Props) {
   const [status, setStatus] = useState<"all" | StatusGroup>("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "name", dir: "asc" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [copied, setCopied] = useState("");
+  const [flash, setFlash] = useState<{ button: "copy" | "csv"; message: string; ok: boolean } | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
+
+  /** Immediate feedback: the button label changes and a message shows under the toolbar. */
+  function confirm(button: "copy" | "csv", message: string, ok = true) {
+    clearTimeout(flashTimer.current);
+    setFlash({ button, message, ok });
+    flashTimer.current = setTimeout(() => setFlash(null), 2500);
+  }
+  const plural = (n: number) => `${n} domain${n === 1 ? "" : "s"}`;
 
   useEffect(() => {
     let live = true;
@@ -88,9 +98,9 @@ export function DomainsTab({ accounts, credentials }: Props) {
     const text = targets.map((d) => [d.name, ...d.nameservers].join("\t")).join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(`Copied nameservers for ${targets.length} domain${targets.length === 1 ? "" : "s"}.`);
+      confirm("copy", `Copied nameservers for ${plural(targets.length)}.`);
     } catch {
-      setCopied("Could not copy; your browser blocked the clipboard.");
+      confirm("copy", "Could not copy: your browser blocked the clipboard.", false);
     }
   }
   function exportCsv() {
@@ -101,6 +111,7 @@ export function DomainsTab({ accounts, credentials }: Props) {
         targets.map((d) => [d.name, d.status, d.plan, d.ns1, d.ns2, d.account, d.added]),
       ),
     );
+    confirm("csv", `Downloaded a CSV of ${plural(targets.length)}.`);
   }
 
   const total = rows?.length ?? 0;
@@ -115,8 +126,15 @@ export function DomainsTab({ accounts, credentials }: Props) {
           <option value="other">Other</option>
         </select>
         <button className="btn" onClick={() => setLoad((n) => n + 1)} disabled={rows === null && !error}>Refresh</button>
-        <button className="btn" onClick={copyNameservers} disabled={targets.length === 0}>Copy nameservers</button>
-        <button className="btn" onClick={exportCsv} disabled={targets.length === 0}>Export CSV</button>
+        <button className={`btn w-copy${flash?.button === "copy" && flash.ok ? " done" : ""}`} onClick={copyNameservers} disabled={targets.length === 0}>
+          {flash?.button === "copy" && flash.ok ? "✓ Copied" : "Copy nameservers"}
+        </button>
+        <button className={`btn w-csv${flash?.button === "csv" ? " done" : ""}`} onClick={exportCsv} disabled={targets.length === 0}>
+          {flash?.button === "csv" ? "✓ Downloaded" : "Export CSV"}
+        </button>
+      </div>
+      <div className={`flash${flash ? (flash.ok ? " ok" : " bad") : ""}`} role="status" aria-label="Action result">
+        {flash?.message ?? ""}
       </div>
 
       {error ? (
@@ -169,7 +187,6 @@ export function DomainsTab({ accounts, credentials }: Props) {
             {total} domains · {counts.active} active · {counts.pending} pending · {counts.other} other
             {shown.length !== total && ` · Showing ${shown.length} of ${total}`}
             {selected.size > 0 && ` · ${selected.size} selected`}
-            {copied && ` · ${copied}`}
           </p>
         </>
       )}
