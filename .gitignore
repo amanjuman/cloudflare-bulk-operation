@@ -1,0 +1,9 @@
+node_modules
+dist
+.wrangler
+.dev.vars*
+*.log
+.superpowers
+# Never commit the desktop tool's saved credentials if they end up nearby.
+settings.txt
+TXT.txt
