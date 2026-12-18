@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
-import { createRunner, withRetry } from "./runner";
+import { createRunner, mapPool, withRetry } from "./runner";
 
 const noSleep = async () => {};
 
@@ -92,5 +92,21 @@ describe("retry modes", () => {
     const runner = createRunner([{ id: "1", label: "create", retry: "rateLimit", run }], () => {}, async () => {});
     await runner.start();
     expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("mapPool", () => {
+  it("runs at most n at a time and visits every item", async () => {
+    let now = 0;
+    let peak = 0;
+    const seen: number[] = [];
+    await mapPool([1, 2, 3, 4, 5, 6, 7], 3, async (x) => {
+      peak = Math.max(peak, ++now);
+      await new Promise((r) => setTimeout(r, 2));
+      seen.push(x);
+      now--;
+    });
+    expect(peak).toBe(3);
+    expect(seen.sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 });

@@ -43,7 +43,6 @@ zone.get("/redirects", (c) =>
   cfFetch(c.get("creds"), "GET", `/zones/${c.get("zone")}/rulesets/phases/http_request_dynamic_redirect/entrypoint`),
 );
 
-zone.get("/settings/ssl", (c) => cfFetch(c.get("creds"), "GET", `/zones/${c.get("zone")}/settings/ssl`));
 
 
 
@@ -212,10 +211,28 @@ zone.patch("/", async (c) => {
   return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}`, { body: { paused: body.paused } });
 });
 
-zone.patch("/settings/development_mode", async (c) => {
+/** Zone settings the app may change, with the only values it may set. */
+const SETTINGS: Record<string, readonly string[]> = {
+  development_mode: ["on", "off"],
+  ssl: ["off", "flexible", "full", "strict"],
+  always_use_https: ["on", "off"],
+  automatic_https_rewrites: ["on", "off"],
+  min_tls_version: ["1.0", "1.1", "1.2", "1.3"],
+};
+const knownSetting = (name: string | undefined): name is string => name !== undefined && Object.hasOwn(SETTINGS, name);
+
+zone.get("/settings/:setting", (c) => {
+  const name = c.req.param("setting");
+  if (!knownSetting(name)) return errorResponse(404, "not_found", "Not found");
+  return cfFetch(c.get("creds"), "GET", `/zones/${c.get("zone")}/settings/${name}`);
+});
+
+zone.patch("/settings/:setting", async (c) => {
+  const name = c.req.param("setting");
+  if (!knownSetting(name)) return errorResponse(404, "not_found", "Not found");
   const body = await readJson(c);
-  if (body?.value !== "on" && body?.value !== "off") return errorResponse(400, "invalid_body", 'Send value: "on" or "off"');
-  return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}/settings/development_mode`, { body: { value: body.value } });
+  if (!body || typeof body.value !== "string" || !SETTINGS[name]!.includes(body.value)) return errorResponse(400, "invalid_value", `Value must be one of: ${SETTINGS[name]!.join(", ")}`);
+  return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}/settings/${name}`, { body: { value: body.value } });
 });
 
 zone.post("/dns_scan", (c) => cfFetch(c.get("creds"), "POST", `/zones/${c.get("zone")}/dns_records/scan/trigger`));

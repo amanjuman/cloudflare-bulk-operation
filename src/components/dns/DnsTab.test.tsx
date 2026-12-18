@@ -177,6 +177,26 @@ describe("after loading", () => {
   });
 });
 
+describe("DMARC", () => {
+  it("sets a DMARC record on every loaded domain after a preview", async () => {
+    const writes = cloudflare();
+    const user = await loadBoth();
+    await user.click(screen.getByRole("button", { name: "DMARC" }));
+    const panel = screen.getByRole("region", { name: "DMARC" });
+    await user.selectOptions(within(panel).getByLabelText("Policy"), "reject");
+    await user.type(within(panel).getByLabelText(/Aggregate reports to/), "dmarc@{{domain}");
+    expect(within(panel).getByText("v=DMARC1; p=reject; rua=mailto:dmarc@a.com")).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Stage DMARC for 2 domains" }));
+    await user.click(screen.getByRole("button", { name: "Preview and apply" }));
+    await user.click(screen.getByRole("button", { name: "Apply 2 changes" }));
+    await screen.findByText(/Finished: 2 of 2/);
+    expect(writes).toEqual([
+      `POST /api/zones/${Z1}/dns_records {"type":"TXT","name":"_dmarc.a.com","content":"v=DMARC1; p=reject; rua=mailto:dmarc@a.com","ttl":1}`,
+      `POST /api/zones/${Z2}/dns_records {"type":"TXT","name":"_dmarc.b.net","content":"v=DMARC1; p=reject; rua=mailto:dmarc@b.net","ttl":1}`,
+    ]);
+  });
+});
+
 describe("defaults", () => {
   it("starts new A/AAAA/CNAME rows proxied, like Cloudflare's dashboard, so replacing a record does not turn its proxy off unasked", async () => {
     cloudflare();

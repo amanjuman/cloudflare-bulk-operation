@@ -38,7 +38,7 @@ export function fqdn(name: string, domain: string): string {
 }
 
 /** Content as Cloudflare compares it: TXT without surrounding quotes, host names without case or a final dot. */
-function norm(type: string, content: string): string {
+export function norm(type: string, content: string): string {
   const c = content.trim();
   if (type === "TXT") return c.replace(/^"(.*)"$/s, "$1");
   if (type === "CNAME" || type === "MX" || type === "NS") return c.toLowerCase().replace(/\.$/, "");

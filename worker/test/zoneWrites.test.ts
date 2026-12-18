@@ -144,3 +144,28 @@ describe("pause and development mode", () => {
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+describe("SSL/TLS settings", () => {
+  it.each([
+    ["ssl", "off"], ["ssl", "flexible"], ["ssl", "full"], ["ssl", "strict"],
+    ["always_use_https", "on"], ["automatic_https_rewrites", "off"], ["min_tls_version", "1.2"],
+  ])("sets %s to %s", async (setting, value) => {
+    const f = stubFetch();
+    expect((await send("PATCH", `/api/zones/${ZONE}/settings/${setting}`, { value, extra: 1 })).status).toBe(200);
+    expect(sent(f)).toEqual({ url: `${CF}/zones/${ZONE}/settings/${setting}`, method: "PATCH", body: { value } });
+  });
+
+  it.each([
+    ["ssl", "strict_plus"], ["always_use_https", "yes"], ["min_tls_version", "1.4"], ["security_level", "off"], ["..%2Fdns_records", "on"],
+  ])("rejects %s = %s", async (setting, value) => {
+    const f = stubFetch();
+    expect((await send("PATCH", `/api/zones/${ZONE}/settings/${setting}`, { value })).status).toBeGreaterThanOrEqual(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it.each(["ssl", "always_use_https", "automatic_https_rewrites", "min_tls_version"])("reads %s", async (setting) => {
+    const f = stubFetch();
+    expect((await send("GET", `/api/zones/${ZONE}/settings/${setting}`)).status).toBe(200);
+    expect(sent(f).url).toBe(`${CF}/zones/${ZONE}/settings/${setting}`);
+  });
+});

@@ -98,3 +98,12 @@ export function createRunner<R>(tasks: Task<R>[], onChange: (s: RunState<R>) => 
     },
   };
 }
+
+/** Calls fn for every item, at most n at a time. */
+export async function mapPool<T>(items: T[], n: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await fn(items[next++]!);
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(n, items.length)) }, worker));
+}

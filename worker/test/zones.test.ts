@@ -62,7 +62,7 @@ describe("read-only zone routes", () => {
 
   it("does not offer other zone settings, and refuses an invalid record before calling Cloudflare", async () => {
     const f = stubFetch();
-    expect((await call(`/api/zones/${ZONE}/settings/always_use_https`)).status).toBe(404);
+    expect((await call(`/api/zones/${ZONE}/settings/security_level`)).status).toBe(404);
     const post = await app.fetch(
       req(`/api/zones/${ZONE}/dns_records`, { method: "POST", headers: { ...SAME_ORIGIN, ...TOKEN }, body: "{}" }),
       makeEnv(),

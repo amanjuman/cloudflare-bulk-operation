@@ -15,6 +15,10 @@ export type Domain = {
   paused: boolean;
   devMode: "on" | "off";
   modified: string;
+  /** Filled in by "Show SSL settings". */
+  ssl?: string;
+  alwaysHttps?: string;
+  minTls?: string;
 };
 
 type Zone = {

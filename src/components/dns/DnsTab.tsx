@@ -9,10 +9,10 @@ import { useFlash } from "../../lib/useFlash";
 import { useRunner } from "../../lib/useRunner";
 import { DataTable, type Column } from "../DataTable";
 import { RunView } from "../RunView";
-import { AddRecordsPanel, EditSelectedPanel, FindReplacePanel, ImportCsvPanel, QuickChangePanel, QuickTxtPanel } from "./panels";
+import { AddRecordsPanel, DmarcPanel, EditSelectedPanel, FindReplacePanel, ImportCsvPanel, QuickChangePanel, QuickTxtPanel } from "./panels";
 
 type Props = { accounts: Account[]; credentials: Credentials };
-type PanelName = "add" | "quick" | "txt" | "edit" | "find" | "import";
+type PanelName = "add" | "quick" | "txt" | "edit" | "find" | "import" | "dmarc";
 type Inline = { record: DnsRecord; key: "name" | "content" | "ttl" | "proxied" | "priority"; value: string };
 
 const PICKER_COLUMNS: Column<Domain>[] = [
@@ -265,6 +265,7 @@ export function DnsTab({ accounts, credentials }: Props) {
               <button className="btn" onClick={() => setPanel("add")}>Add records</button>
               <button className="btn" onClick={() => setPanel("quick")}>Quick change</button>
               <button className="btn" onClick={() => setPanel("txt")}>Quick TXT</button>
+              <button className="btn" onClick={() => setPanel("dmarc")}>DMARC</button>
               <button className="btn" onClick={() => setPanel("find")}>Find and replace</button>
               <button className="btn" onClick={() => setPanel("import")}>Import CSV</button>
               <button className="btn" disabled={selectedRecords.length === 0} onClick={() => setPanel("edit")}>Edit selected ({selectedRecords.length})</button>
@@ -272,6 +273,7 @@ export function DnsTab({ accounts, credentials }: Props) {
             </div>
             {panel === "add" && <AddRecordsPanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "quick" && <QuickChangePanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
+            {panel === "dmarc" && <DmarcPanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "txt" && <QuickTxtPanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "edit" && <EditSelectedPanel selected={selectedRecords} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "find" && <FindReplacePanel records={shown} onStage={stage} onSelect={(ids) => setSelected(new Set(ids))} onClose={() => setPanel(null)} />}

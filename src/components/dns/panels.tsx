@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { downloadText, toCsv } from "../../lib/csv";
+import { dmarcValue, planDmarc, type DmarcOptions, type DmarcPolicy } from "../../lib/dmarc";
 import {
   CSV_FIELDS, DEFAULT_POLICY, guessMapping, parseCsv, planAdd, planEdit, planFindReplace, planMatching, planQuickTxt,
   RECORD_TYPES, type Change, type CsvField, type DnsRecord, type Policy, type RecordInput, type Skip, type Zone,
@@ -258,6 +259,52 @@ export function ImportCsvPanel({ zones, allZones, records, onStage, onClose }: B
           }}>Stage {data.length - unknown.length} creates</button>
         </>
       )}
+    </Panel>
+  );
+}
+
+export function DmarcPanel({ zones, records, onStage, onClose }: Base) {
+  const [o, setO] = useState<DmarcOptions>({ policy: "none", subdomainPolicy: "", pct: 100, rua: "", ruf: "", adkim: "r", aspf: "r", keepReports: true });
+  const [existing, setExisting] = useState<"replace" | "skip">("replace");
+  const set = <K extends keyof DmarcOptions>(k: K, v: DmarcOptions[K]) => setO({ ...o, [k]: v });
+  return (
+    <Panel title="DMARC" onClose={onClose}>
+      <p className="note">Sets the DMARC record (TXT at _dmarc.&lt;domain&gt;) on the {zones.length} loaded domains. Start with "none" to collect reports before enforcing.</p>
+      <div className="row">
+        <label className="row">Policy
+          <select aria-label="Policy" value={o.policy} onChange={(e) => set("policy", e.target.value as DmarcPolicy)}>
+            <option value="none">none (monitor only)</option><option value="quarantine">quarantine (send to spam)</option><option value="reject">reject (block)</option>
+          </select>
+        </label>
+        <label className="row">Subdomains
+          <select aria-label="Subdomain policy" value={o.subdomainPolicy} onChange={(e) => set("subdomainPolicy", e.target.value as DmarcPolicy | "")}>
+            <option value="">same as policy</option><option value="none">none</option><option value="quarantine">quarantine</option><option value="reject">reject</option>
+          </select>
+        </label>
+        <label className="row">Apply to
+          <input aria-label="Percentage" className="w-num" type="number" min={1} max={100} value={o.pct} onChange={(e) => set("pct", Math.min(100, Math.max(1, Number(e.target.value) || 100)))} />%
+        </label>
+      </div>
+      <label className="f" htmlFor="dm-rua">Aggregate reports to (comma separated; {"{domain}"} becomes each domain)</label>
+      <input id="dm-rua" className="full m" placeholder="dmarc@{domain}" value={o.rua} onChange={(e) => set("rua", e.target.value)} />
+      <label className="f" htmlFor="dm-ruf">Failure reports to (optional)</label>
+      <input id="dm-ruf" className="full m" value={o.ruf} onChange={(e) => set("ruf", e.target.value)} />
+      <div className="row">
+        <label className="row">DKIM alignment
+          <select aria-label="DKIM alignment" value={o.adkim} onChange={(e) => set("adkim", e.target.value as "r" | "s")}><option value="r">relaxed</option><option value="s">strict</option></select>
+        </label>
+        <label className="row">SPF alignment
+          <select aria-label="SPF alignment" value={o.aspf} onChange={(e) => set("aspf", e.target.value as "r" | "s")}><option value="r">relaxed</option><option value="s">strict</option></select>
+        </label>
+        <label className="row">If a domain already has DMARC
+          <select aria-label="Existing DMARC" value={existing} onChange={(e) => setExisting(e.target.value as "replace" | "skip")}><option value="replace">Replace it</option><option value="skip">Leave it</option></select>
+        </label>
+      </div>
+      <label className="row check"><input type="checkbox" checked={!!o.keepReports} onChange={(e) => set("keepReports", e.target.checked)} /> Keep existing report addresses (e.g. Cloudflare DMARC Management) when replacing</label>
+      {zones[0] && <p className="note">Record for {zones[0].name}: <code className="m">{dmarcValue(o, zones[0].name)}</code></p>}
+      <button className="btn primary" disabled={zones.length === 0} onClick={() => { const r = planDmarc(o, zones, records, existing); onStage(r.changes, r.skipped); }}>
+        Stage DMARC for {zones.length} domains
+      </button>
     </Panel>
   );
 }
