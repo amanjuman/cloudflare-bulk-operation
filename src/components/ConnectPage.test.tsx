@@ -26,12 +26,14 @@ describe("ConnectPage", () => {
     expect(button).toBeEnabled();
   });
 
-  it("lists the token permissions and links to Cloudflare's token page", () => {
+  it("lists the token permissions and offers prefilled token links that send no referrer", () => {
     render(<ConnectPage onConnected={vi.fn()} />);
     expect(screen.getByText(/Account Settings: Read/)).toBeInTheDocument();
-    const link = screen.getByRole("link", { name: /Create a token on Cloudflare/ });
-    expect(link).toHaveAttribute("href", "https://dash.cloudflare.com/profile/api-tokens");
-    expect(link).toHaveAttribute("rel", expect.stringContaining("noreferrer"));
+    for (const name of [/Create a user token/, /Create an account token/]) {
+      const link = screen.getByRole("link", { name });
+      expect(link.getAttribute("href")).toMatch(/^https:\/\/dash\.cloudflare\.com\//);
+      expect(link).toHaveAttribute("rel", expect.stringContaining("noreferrer"));
+    }
   });
 
   it("starts with Remember on this device unticked", () => {

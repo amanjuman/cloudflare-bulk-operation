@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { Account } from "../lib/api";
 import { checkCredentials, type ConnectError } from "../lib/connect";
 import { credentialsComplete, normalizeCredentials, saveCredentials, type Credentials } from "../lib/credentials";
-import { DEPLOY_OWN_COPY_URL, TOKEN_PAGE_URL, TOKEN_PERMISSIONS } from "../permissions";
+import { ACCOUNT_TOKEN_TEMPLATE_URL, DEPLOY_OWN_COPY_URL, TOKEN_PERMISSIONS, USER_TOKEN_TEMPLATE_URL } from "../permissions";
 
 export type Connected = { credentials: Credentials; remember: boolean; accounts: Account[] };
 
@@ -59,9 +59,15 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
             <>
               <label className="f" htmlFor="cf-token">Cloudflare API token</label>
               <input id="cf-token" className="full m" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
+              <p className="note">Needs: {TOKEN_PERMISSIONS.join(", ")}.</p>
+              <p className="note">No token yet? These open Cloudflare with the permissions already filled in:</p>
+              <div className="row">
+                <a className="btn" href={USER_TOKEN_TEMPLATE_URL} target="_blank" rel="noreferrer noopener">Create a user token</a>
+                <a className="btn" href={ACCOUNT_TOKEN_TEMPLATE_URL} target="_blank" rel="noreferrer noopener">Create an account token</a>
+              </div>
               <p className="note">
-                Needs: {TOKEN_PERMISSIONS.join(", ")}.{" "}
-                <a href={TOKEN_PAGE_URL} target="_blank" rel="noreferrer noopener">Create a token on Cloudflare</a>
+                A user token can cover all your Cloudflare accounts, so one token manages them all. An account token only
+                works for the one account it is created in.
               </p>
             </>
           ) : (

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { clearActivity } from "./lib/activity";
 import { resetUsage } from "./lib/usage";
+import { ACCOUNT_TOKEN_TEMPLATE_URL, USER_TOKEN_TEMPLATE_URL } from "./permissions";
 
 const KEY = "cfbm.credentials";
 const jsonRes = (body: unknown, status = 200) =>
@@ -29,9 +30,11 @@ const denied = () =>
 const okRes = (result: unknown) => jsonRes({ success: true, errors: [], messages: [], result });
 
 /** Accounts for /api/accounts, one domain for /api/zones, and each read-only check passing unless listed in `deny`. */
-function cloudflare(list: { id: string; name: string }[], deny: string[] = []) {
+function cloudflare(list: { id: string; name: string }[], deny: string[] = [], accountTokenFor?: string) {
   return stubFetch(async (input) => {
     const path = String(input);
+    if (path === "/api/token/verify") return accountTokenFor ? denied() : okRes({ status: "active" });
+    if (path.endsWith("/token/verify")) return path.includes(accountTokenFor ?? "-") ? okRes({ status: "active" }) : denied();
     if (path.startsWith("/api/accounts")) return accounts(list);
     if (path.startsWith("/api/zones?")) return okRes([{ id: ZONE, name: "example.com" }]);
     if (deny.some((d) => path.includes(d))) return denied();
@@ -94,6 +97,34 @@ describe("App", () => {
     await waitFor(() => expect(f.mock.calls.length).toBe(before + 4));
     await user.click(await screen.findByRole("button", { name: "Continue anyway" }));
     expect(await screen.findByRole("tab", { name: "Domains" })).toBeInTheDocument();
+  });
+
+  it("says it is a user token and links to the profile token page", async () => {
+    cloudflare([{ id: "a1", name: "Main" }], ["/settings/ssl"]);
+    await connectWithToken();
+    expect(await screen.findByText(/User API token/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /edit the token on cloudflare/i })).toHaveAttribute(
+      "href",
+      "https://dash.cloudflare.com/profile/api-tokens",
+    );
+  });
+
+  it("says it is an account token and links to that account's token page", async () => {
+    const id = "0123456789abcdef0123456789abcdef";
+    cloudflare([{ id, name: "Main" }], ["/settings/ssl"], id);
+    await connectWithToken();
+    expect(await screen.findByText(/Account API token/)).toBeInTheDocument();
+    expect(screen.getByText(/only works for Main/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /edit the token on cloudflare/i })).toHaveAttribute(
+      "href",
+      `https://dash.cloudflare.com/${id}/api-tokens`,
+    );
+  });
+
+  it("offers ready-made user and account tokens on the connect page", async () => {
+    render(<App />);
+    expect(await screen.findByRole("link", { name: /create a user token/i })).toHaveAttribute("href", USER_TOKEN_TEMPLATE_URL);
+    expect(screen.getByRole("link", { name: /create an account token/i })).toHaveAttribute("href", ACCOUNT_TOKEN_TEMPLATE_URL);
   });
 
   it("checks each account the token can see", async () => {
@@ -213,7 +244,7 @@ describe("App", () => {
     const drawer = screen.getByRole("dialog", { name: "Activity log" });
     expect(within(drawer).getByText("/api/accounts?page=1")).toBeInTheDocument();
     expect(within(drawer).getByText(`/api/zones/${ZONE}/dns_records?page=1`)).toBeInTheDocument();
-    expect(within(drawer).getAllByText("200")).toHaveLength(5);
+    expect(within(drawer).getAllByText("200")).toHaveLength(6);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Activity log" })).not.toBeInTheDocument();
   });
@@ -222,7 +253,7 @@ describe("App", () => {
     cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken();
     await user.click(await screen.findByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("5 / 1,200")).toBeInTheDocument();
+    expect(await screen.findByText("6 / 1,200")).toBeInTheDocument();
   });
 
   it("reconnects on load with stored credentials", async () => {
