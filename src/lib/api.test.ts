@@ -60,6 +60,13 @@ describe("apiFetch", () => {
     expect(err).toMatchObject({ status: 400, code: 6003, cloudflareMessage: "Invalid request headers: Invalid format for Authorization header" });
   });
 
+  it("refuses credentials with characters a header cannot carry, without calling the server", async () => {
+    const f = stubFetch(async () => ok([]));
+    const err = await apiFetch("GET", "/api/accounts", { credentials: { kind: "token", token: "abc\u200Bdef" } }).catch((e) => e);
+    expect(err).toMatchObject({ status: 0, code: "invalid_characters" });
+    expect(f).not.toHaveBeenCalled();
+  });
+
   it("throws ApiError for a non-JSON answer", async () => {
     stubFetch(async () => new Response("<html>", { status: 500 }));
     const err = await apiFetch("GET", "/api/accounts", { credentials: { kind: "token", token: "t" } }).catch((e) => e);

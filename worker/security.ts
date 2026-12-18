@@ -34,19 +34,43 @@ export function applySecurityHeaders(res: Response, opts: { csp: boolean }): Res
 // Vite's dev server injects an inline script for React refresh, which the CSP would block.
 const CSP_ENABLED = import.meta.env?.MODE !== "development";
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Credentials must never travel over plain HTTP: redirect to HTTPS (local development excepted)
+ * (securityHeaders adds HSTS so browsers stay on HTTPS). Matters for copies deployed on a custom domain.
+ */
+export function httpsOnly(): MiddlewareHandler<{ Bindings: Env }> {
+  return async (c, next) => {
+    const url = new URL(c.req.url);
+    if (LOCAL_HOSTS.has(url.hostname)) return next();
+    if (url.protocol === "http:") {
+      url.protocol = "https:";
+      return c.redirect(url.toString(), 301);
+    }
+    await next();
+  };
+}
+
 export function securityHeaders(): MiddlewareHandler<{ Bindings: Env }> {
   return async (c, next) => {
     await next();
     const res = applySecurityHeaders(c.res, { csp: CSP_ENABLED });
     if (c.req.path.startsWith("/api/")) res.headers.set("Cache-Control", "no-store");
+    const url = new URL(c.req.url);
+    if (url.protocol === "https:" && !LOCAL_HOSTS.has(url.hostname)) {
+      res.headers.set("Strict-Transport-Security", "max-age=31536000");
+    }
     c.res = undefined;
     c.res = res;
   };
 }
 
 /**
- * Only the app's own page may call the API. Browsers send Sec-Fetch-Site on every
- * fetch; Origin is checked too when present. Anything else (other sites, curl) is refused.
+ * Only the app's own page may call the API from a browser: other websites cannot use the relay
+ * with a visitor's browser. Browsers send Sec-Fetch-Site on every fetch; Origin is checked too
+ * when present. This is not a defence against non-browser clients, which can send any headers;
+ * they still need their own Cloudflare credentials and can only reach the fixed routes.
  */
 export function sameOrigin(): MiddlewareHandler<{ Bindings: Env }> {
   return async (c, next) => {
@@ -55,7 +79,7 @@ export function sameOrigin(): MiddlewareHandler<{ Bindings: Env }> {
     const ownOrigin = new URL(c.req.url).origin;
     const originOk = origin === undefined ? site === "same-origin" : origin === ownOrigin;
     const siteOk = site === undefined ? origin !== undefined : site === "same-origin";
-    if (!originOk || !siteOk) return errorResponse(403, 403, "Cross-site requests are not allowed");
+    if (!originOk || !siteOk) return errorResponse(403, "cross_site", "Cross-site requests are not allowed");
     await next();
   };
 }
@@ -65,7 +89,7 @@ export function rateLimit(): MiddlewareHandler<{ Bindings: Env }> {
     const key = c.req.header("CF-Connecting-IP") ?? "unknown";
     const { success } = await c.env.RATE_LIMITER.limit({ key });
     if (!success) {
-      const res = errorResponse(429, 429, "Too many requests from this address. Wait a few seconds and try again.");
+      const res = errorResponse(429, "rate_limited", "Too many requests from this address. Wait a few seconds and try again.");
       res.headers.set("Retry-After", "10");
       return res;
     }

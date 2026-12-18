@@ -8,7 +8,7 @@ describe("worker routing", () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({
       success: false,
-      errors: [{ code: 404, message: "Not found" }],
+      errors: [{ code: "not_found", message: "Not found" }],
       messages: [],
       result: null,
     });

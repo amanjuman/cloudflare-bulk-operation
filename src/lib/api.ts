@@ -49,12 +49,18 @@ export async function apiFetch<T>(
   const log = (status: number | null, ok: boolean, error?: string) =>
     logActivity({ time: new Date().toISOString(), method, path, status, ok, error, ms: Math.round(performance.now() - started) });
 
+  const auth = authHeaders(creds);
+  if (!Object.values(auth).every((v) => /^[\x20-\x7E]*$/.test(v))) {
+    // A browser cannot put these in a header (often an invisible character picked up when copying).
+    throw new ApiError(0, "invalid_characters", "The credentials contain a character that cannot be sent.");
+  }
+
   recordCall();
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: { ...authHeaders(creds), ...(opts.body === undefined ? {} : { "Content-Type": "application/json" }) },
+      headers: { ...auth, ...(opts.body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
   } catch {

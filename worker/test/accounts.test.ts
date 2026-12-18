@@ -42,7 +42,7 @@ describe("GET /api/accounts", () => {
     const f = stubFetch(async () => jsonRes(ACCOUNTS_OK));
     const res = await call("/api/accounts");
     expect(res.status).toBe(401);
-    expect(await res.json()).toMatchObject({ success: false, errors: [{ code: 401, message: "Missing Cloudflare credentials" }] });
+    expect(await res.json()).toMatchObject({ success: false, errors: [{ code: "missing_credentials", message: "Missing Cloudflare credentials" }] });
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -81,7 +81,7 @@ describe("GET /api/accounts", () => {
     const f = stubFetch(async () => jsonRes(ACCOUNTS_OK));
     const res = await call(`/api/accounts?page=${p}`, TOKEN);
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ errors: [{ code: 400, message: "Invalid page" }] });
+    expect(await res.json()).toMatchObject({ errors: [{ code: "invalid_page", message: "Invalid page" }] });
     expect(f).not.toHaveBeenCalled();
   });
 

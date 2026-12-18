@@ -27,7 +27,7 @@ export type CredsVars = { Variables: { creds: Credentials } };
 export function requireCredentials(): MiddlewareHandler<CredsVars> {
   return async (c, next) => {
     const creds = readCredentials(c.req.raw.headers);
-    if (!creds) return errorResponse(401, 401, "Missing Cloudflare credentials");
+    if (!creds) return errorResponse(401, "missing_credentials", "Missing Cloudflare credentials");
     c.set("creds", creds);
     await next();
   };

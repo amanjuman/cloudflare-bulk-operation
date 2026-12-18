@@ -84,6 +84,25 @@ describe("App", () => {
     expect(screen.getByText("Could not reach Cloudflare. Try again in a moment.")).toBeInTheDocument();
   });
 
+  it("does not blame Cloudflare for this site's own refusals, and keeps saved credentials", async () => {
+    localStorage.setItem(KEY, JSON.stringify({ kind: "token", token: "saved" }));
+    stubFetch(async () =>
+      jsonRes({ success: false, errors: [{ code: "cross_site", message: "Cross-site requests are not allowed" }], messages: [], result: null }, 403),
+    );
+    render(<App />);
+    expect(await screen.findByText("This site refused the request.")).toBeInTheDocument();
+    expect(screen.getByText("Cross-site requests are not allowed")).toBeInTheDocument();
+    expect(screen.queryByText("Cloudflare did not accept these credentials.")).not.toBeInTheDocument();
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+  });
+
+  it("explains an invisible character picked up when copying the token", async () => {
+    stubFetch(async () => accounts([{ id: "a1", name: "Main" }]));
+    await connectWithToken("abc\u200Bdef");
+    expect(await screen.findByText("These credentials contain a character that cannot be sent.")).toBeInTheDocument();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
   it("explains a token that sees no accounts", async () => {
     stubFetch(async () => accounts([]));
     await connectWithToken();

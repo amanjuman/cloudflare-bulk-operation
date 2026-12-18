@@ -51,7 +51,7 @@ describe("same-origin guard", () => {
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({
       success: false,
-      errors: [{ code: 403, message: "Cross-site requests are not allowed" }],
+      errors: [{ code: "cross_site", message: "Cross-site requests are not allowed" }],
     });
     expect(res.headers.has("access-control-allow-origin")).toBe(false);
   };
@@ -92,7 +92,7 @@ describe("rate limit", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("10");
     expect(await res.json()).toMatchObject({
-      errors: [{ code: 429, message: "Too many requests from this address. Wait a few seconds and try again." }],
+      errors: [{ code: "rate_limited", message: "Too many requests from this address. Wait a few seconds and try again." }],
     });
     expect(limit).toHaveBeenCalledWith({ key: "203.0.113.9" });
   });
@@ -114,5 +114,34 @@ describe("rate limit", () => {
     const limit = vi.fn(async () => ({ success: true }));
     await app.fetch(req("/api/nope", { headers: { "Sec-Fetch-Site": "cross-site" } }), makeEnv({ RATE_LIMITER: { limit } as unknown as RateLimit }));
     expect(limit).not.toHaveBeenCalled();
+  });
+});
+
+describe("HTTPS", () => {
+  it("redirects plain HTTP to HTTPS, keeping path and query", async () => {
+    const res = await app.fetch(new Request("http://app.test/some/page?x=1"), makeEnv());
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://app.test/some/page?x=1");
+  });
+
+  it("redirects plain-HTTP API calls before touching credentials or Cloudflare", async () => {
+    const res = await app.fetch(
+      new Request("http://app.test/api/accounts", { headers: { ...SAME_ORIGIN, Authorization: "Bearer t" } }),
+      makeEnv(),
+    );
+    expect(res.status).toBe(301);
+  });
+
+  it("leaves local development on HTTP alone", async () => {
+    for (const host of ["http://localhost:8787/", "http://127.0.0.1:5173/"]) {
+      const res = await app.fetch(new Request(host), makeEnv());
+      expect(res.status).toBe(200);
+      expect(res.headers.has("strict-transport-security")).toBe(false);
+    }
+  });
+
+  it("sends HSTS on HTTPS responses", async () => {
+    const res = await app.fetch(req("/"), makeEnv());
+    expect(res.headers.get("strict-transport-security")).toBe("max-age=31536000");
   });
 });
