@@ -4,6 +4,7 @@ import { ConnectPage, type Connected } from "./components/ConnectPage";
 import { DomainsTab } from "./components/DomainsTab";
 import { DnsTab } from "./components/dns/DnsTab";
 import { RedirectsTab } from "./components/redirects/RedirectsTab";
+import { SslTab } from "./components/SslTab";
 import { PermissionsPage } from "./components/PermissionsPage";
 import { TopBar, type Tab } from "./components/TopBar";
 import { clearActivity } from "./lib/activity";
@@ -17,7 +18,7 @@ type State =
   | { phase: "app"; session: Connected };
 
 
-const TABS: Tab[] = ["domains", "dns", "redirects"];
+const TABS: Tab[] = ["domains", "dns", "dmarc", "ssl", "redirects"];
 const PERMS_OK = "cfbm.permissionsOk";
 const tabFromHash = (): Tab => {
   const t = window.location.hash.slice(1) as Tab;
@@ -118,12 +119,16 @@ export function App() {
         onDisconnect={disconnect}
       />
       <div className="content">
-      {(["domains", "dns", "redirects"] as Tab[]).filter((t) => visited.has(t)).map((t) => (
+      {TABS.filter((t) => visited.has(t)).map((t) => (
         <div role="tabpanel" key={t} hidden={tab !== t}>
           {t === "domains" ? (
             <DomainsTab accounts={state.session.accounts} credentials={state.session.credentials} />
           ) : t === "dns" ? (
             <DnsTab accounts={state.session.accounts} credentials={state.session.credentials} />
+          ) : t === "dmarc" ? (
+            <DnsTab accounts={state.session.accounts} credentials={state.session.credentials} mode="dmarc" />
+          ) : t === "ssl" ? (
+            <SslTab accounts={state.session.accounts} credentials={state.session.credentials} />
           ) : (
             <RedirectsTab accounts={state.session.accounts} credentials={state.session.credentials} />
           )}

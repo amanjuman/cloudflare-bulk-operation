@@ -11,7 +11,7 @@ import { DataTable, type Column } from "../DataTable";
 import { RunView } from "../RunView";
 import { AddRecordsPanel, DmarcPanel, EditSelectedPanel, FindReplacePanel, ImportCsvPanel, QuickChangePanel, QuickTxtPanel } from "./panels";
 
-type Props = { accounts: Account[]; credentials: Credentials };
+type Props = { accounts: Account[]; credentials: Credentials; /** "dmarc" shows only DMARC records with the DMARC form open. */ mode?: "dns" | "dmarc" };
 type PanelName = "add" | "quick" | "txt" | "edit" | "find" | "import" | "dmarc";
 type EditKey = "name" | "content" | "ttl" | "proxied" | "priority";
 type RowEdit = { record: DnsRecord; focus: EditKey; name: string; content: string; ttl: string; priority: string; proxied: boolean; error?: string };
@@ -35,7 +35,8 @@ export const describeChange = (c: Change): { action: string; what: string; detai
   return { action: "Update", what: `${c.before.type} ${c.before.name}`, detail: detail || "no change" };
 };
 
-export function DnsTab({ accounts, credentials }: Props) {
+export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
+  const isDmarc = mode === "dmarc";
   const [domains, setDomains] = useState<Domain[] | null>(null);
   const [domainsError, setDomainsError] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -85,6 +86,7 @@ export function DnsTab({ accounts, credentials }: Props) {
       setFailedLoads(r.failed);
       setSelected(new Set());
       setFocus("");
+      if (isDmarc) setPanel("dmarc");
       // Fold the picker away and bring the records into view, so the result of loading is visible.
       setPickerOpen(false);
       requestAnimationFrame(() => recordsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
@@ -96,7 +98,7 @@ export function DnsTab({ accounts, credentials }: Props) {
         setProgress(null);
       }
     }
-  }, [credentials]);
+  }, [credentials, isDmarc]);
 
   const cancelLoad = () => {
     abort.current?.abort();
@@ -106,6 +108,9 @@ export function DnsTab({ accounts, credentials }: Props) {
 
   const pickedZones = (domains ?? []).filter((d) => picked.has(d.id)).map(({ id, name }) => ({ id, name }));
   const recs = records ?? [];
+  const isDmarcRecord = (r: DnsRecord) => r.type === "TXT" && r.name.toLowerCase().startsWith("_dmarc.");
+  const tableRecs = isDmarc ? recs.filter(isDmarcRecord) : recs;
+  const withoutDmarc = loaded.filter((z) => !recs.some((r) => r.zoneId === z.id && isDmarcRecord(r))).map((z) => z.name);
   const selectedRecords = recs.filter((r) => selected.has(r.id));
   const focusFilter = useCallback((r: DnsRecord) => !focus || r.zoneId === focus, [focus]);
 
@@ -270,8 +275,11 @@ export function DnsTab({ accounts, credentials }: Props) {
     <main>
       <div className="pagehead">
         <div className="grow">
-          <h1>DNS records</h1>
-          <p className="sub">{records ? `${recs.length} records across ${loaded.length} domains · ` : ""}nothing is sent until you review and apply</p>
+          <h1>{isDmarc ? "DMARC" : "DNS records"}</h1>
+          <p className="sub">
+            {isDmarc ? "Add or update the DMARC record of many domains at once · " : records ? `${recs.length} records across ${loaded.length} domains · ` : ""}
+            nothing is sent until you review and apply
+          </p>
         </div>
         <button className="btn" onClick={() => setDrawer((o) => !o)}>Pending changes ({pending.length})</button>
         <button className="btn primary" disabled={pending.length === 0} onClick={() => { setDrawer(false); setView("preview"); }}>Preview and apply</button>
@@ -295,7 +303,7 @@ export function DnsTab({ accounts, credentials }: Props) {
               <button className="btn" onClick={cancelLoad}>Cancel</button>
             </>
           ) : (
-            <button className="btn primary" disabled={picked.size === 0} onClick={() => void loadRecords(pickedZones)}>Load records ({picked.size})</button>
+            <button className="btn primary" disabled={picked.size === 0} onClick={() => void loadRecords(pickedZones)}>{isDmarc ? "Load DMARC" : "Load records"} ({picked.size})</button>
           )}
         </div>
         {domainsError ? <div className="alert" role="alert">{domainsError}</div> : domains === null ? <p className="sub">Loading domains…</p> : (
@@ -308,7 +316,7 @@ export function DnsTab({ accounts, credentials }: Props) {
       <div className="dnsgrid">
       <section ref={recordsRef} className="records">
         <div className="row">
-          <strong className="grow">2. Records{loaded.length ? ` of ${loaded.length} domains` : ""}</strong>
+          <strong className="grow">2. {isDmarc ? "DMARC records" : "Records"}{loaded.length ? ` of ${loaded.length} domains` : ""}</strong>
           {loaded.length > 1 && (
             <select aria-label="Show domain" value={focus} onChange={(e) => setFocus(e.target.value)}>
               <option value="">All loaded domains</option>
@@ -324,9 +332,18 @@ export function DnsTab({ accounts, credentials }: Props) {
         )}
         {recordsError && <div className="alert" role="alert"><strong>Could not load records.</strong><div className="m">{recordsError}</div></div>}
         {records === null ? (
-          <p className="note">Pick domains and press Load records.</p>
+          <p className="note">Pick domains and press {isDmarc ? "Load DMARC" : "Load records"}.</p>
         ) : (
           <>
+            {isDmarc && (
+              <p className="note">{withoutDmarc.length ? `No DMARC record yet: ${withoutDmarc.join(", ")}` : "Every loaded domain has a DMARC record."}</p>
+            )}
+            {isDmarc ? (
+            <div className="row toolbar">
+              <button className="btn" onClick={() => setPanel("dmarc")}>DMARC settings</button>
+              <button className="btn danger" disabled={selectedRecords.length === 0} onClick={() => stage(planDelete(selectedRecords))}>Delete selected ({selectedRecords.length})</button>
+            </div>
+            ) : (
             <div className="row toolbar">
               <button className="btn" onClick={() => setPanel("add")}>Add records</button>
               <button className="btn" onClick={() => setPanel("quick")}>Quick change</button>
@@ -337,6 +354,7 @@ export function DnsTab({ accounts, credentials }: Props) {
               <button className="btn" disabled={selectedRecords.length === 0} onClick={() => setPanel("edit")}>Edit selected ({selectedRecords.length})</button>
               <button className="btn danger" disabled={selectedRecords.length === 0} onClick={() => stage(planDelete(selectedRecords))}>Delete selected ({selectedRecords.length})</button>
             </div>
+            )}
             {panel === "add" && <AddRecordsPanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "quick" && <QuickChangePanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "dmarc" && <DmarcPanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
@@ -344,8 +362,8 @@ export function DnsTab({ accounts, credentials }: Props) {
             {panel === "edit" && <EditSelectedPanel selected={selectedRecords} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "find" && <FindReplacePanel records={shown} onStage={stage} onSelect={(ids) => setSelected(new Set(ids))} onClose={() => setPanel(null)} />}
             {panel === "import" && <ImportCsvPanel zones={loaded} allZones={(domains ?? []).map(({ id, name }) => ({ id, name }))} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
-            <DataTable rows={recs} columns={RECORD_COLUMNS} rowId={(r) => r.id} selected={selected} onSelected={setSelected} noun="record"
-              searchPlaceholder="Search records" exportName="dns-records" feedback={feedback} extraFilter={focusFilter} onShownChange={setShown} slashFocus
+            <DataTable rows={tableRecs} columns={RECORD_COLUMNS} rowId={(r) => r.id} selected={selected} onSelected={setSelected} noun="record"
+              searchPlaceholder="Search records" exportName={isDmarc ? "dmarc-records" : "dns-records"} feedback={feedback} extraFilter={focusFilter} onShownChange={setShown} slashFocus
               rowLabel={(r) => `${r.domain} ${r.type} ${r.name} ${r.content}`}
               rowClass={(r) => (pendingById.get(r.id)?.kind === "delete" ? "staged-delete" : undefined)}
               cellClass={(r, k) => { const c = pendingById.get(r.id); return c?.kind === "update" && k in c.patch ? "edited" : undefined; }}

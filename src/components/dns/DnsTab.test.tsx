@@ -210,6 +210,22 @@ describe("after loading", () => {
   });
 });
 
+describe("DMARC page", () => {
+  it("shows only DMARC records, names domains without one, and opens the DMARC form", async () => {
+    cloudflare();
+    const user = userEvent.setup();
+    render(<DnsTab accounts={[A1]} credentials={creds} mode="dmarc" />);
+    expect(screen.getByRole("heading", { name: "DMARC" })).toBeInTheDocument();
+    await screen.findByText("a.com");
+    await user.click(screen.getAllByRole("checkbox", { name: "Select all shown" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Load DMARC (2)" }));
+    expect(await screen.findByRole("region", { name: "DMARC" })).toBeInTheDocument();
+    expect(screen.getByText("No DMARC record yet: a.com, b.net")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Select a.com A a.com 192.0.2.1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Quick TXT" })).not.toBeInTheDocument();
+  });
+});
+
 describe("DMARC", () => {
   it("sets a DMARC record on every loaded domain after a preview", async () => {
     const writes = cloudflare();

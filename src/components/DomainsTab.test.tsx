@@ -164,51 +164,6 @@ describe("DomainsTab", () => {
     expect(JSON.parse(String(init.body))).toEqual({ paused: true });
   });
 
-  it("changes the SSL/TLS mode of selected domains after a confirmation", async () => {
-    const f = stub();
-    const user = userEvent.setup();
-    render(<DomainsTab accounts={[A1]} credentials={creds} />);
-    await screen.findByText("alpha.com");
-    await user.click(screen.getByRole("checkbox", { name: "Select alpha.com" }));
-    await user.click(screen.getByRole("checkbox", { name: "Select bravo.net" }));
-    await user.selectOptions(screen.getByRole("combobox", { name: "With selected" }), "ssl:full");
-    const before = f.mock.calls.length;
-    await user.click(screen.getByRole("button", { name: "Confirm: SSL/TLS mode: Full (2)" }));
-    expect(await screen.findByText(/Finished: 2 of 2/)).toBeInTheDocument();
-    const sentCalls = (f.mock.calls.slice(before) as unknown as [string, RequestInit][]).map(([p, i]) => `${i.method} ${p} ${String(i.body)}`);
-    expect(sentCalls.sort()).toEqual(['PATCH /api/zones/alpha.com/settings/ssl {"value":"full"}', 'PATCH /api/zones/bravo.net/settings/ssl {"value":"full"}']);
-  });
-
-  it("offers every SSL/TLS change in the bulk menu", async () => {
-    stub();
-    const user = userEvent.setup();
-    render(<DomainsTab accounts={[A1]} credentials={creds} />);
-    await screen.findByText("alpha.com");
-    await user.click(screen.getByRole("checkbox", { name: "Select alpha.com" }));
-    const labels = within(screen.getByRole("combobox", { name: "With selected" })).getAllByRole("option").map((o) => o.textContent);
-    for (const l of ["SSL/TLS mode: Off", "SSL/TLS mode: Flexible", "SSL/TLS mode: Full", "SSL/TLS mode: Full (strict)", "Always Use HTTPS: on", "Always Use HTTPS: off",
-      "Automatic HTTPS Rewrites: on", "Minimum TLS: 1.2", "Minimum TLS: 1.3"]) expect(labels).toContain(l);
-  });
-
-  it("shows each domain's current SSL/TLS settings on request", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const p = String(input);
-      const ok = (result: unknown) => Response.json({ success: true, errors: [], messages: [], result, result_info: { page: 1, per_page: 50, count: 3, total_count: 3 } });
-      if (p.endsWith("/settings/ssl")) return ok({ id: "ssl", value: p.includes("alpha") ? "flexible" : "strict" });
-      if (p.endsWith("/settings/always_use_https")) return ok({ id: "always_use_https", value: "on" });
-      if (p.endsWith("/settings/min_tls_version")) return ok({ id: "min_tls_version", value: "1.2" });
-      return ok(ZONES);
-    }));
-    const user = userEvent.setup();
-    render(<DomainsTab accounts={[A1]} credentials={creds} />);
-    await screen.findByText("alpha.com");
-    await user.click(screen.getByRole("button", { name: "Show SSL settings" }));
-    const row = (await screen.findByText("Flexible")).closest("tr")!;
-    expect(within(row).getByText("alpha.com")).toBeInTheDocument();
-    expect(within(row).getByText("1.2")).toBeInTheDocument();
-    expect(within(screen.getByText("bravo.net").closest("tr")!).getByText("Full (strict)")).toBeInTheDocument();
-  });
-
   it("reloads on Refresh", async () => {
     const f = stub();
     const user = userEvent.setup();

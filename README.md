@@ -16,9 +16,18 @@ uses Cloudflare's public API with credentials you provide.
   unpause, development mode on/off, and remove (with a typed confirmation).
 - **DNS:** pick domains, load their records, then add records to all of them
   at once, quick add/delete by pattern, quick TXT, find and replace, edit or
-  delete selected records, edit a cell by double-clicking, or import a CSV.
+  delete selected records, edit a record in its own row (pencil or
+  double-click), or import a CSV.
   Everything is staged first: review it under Pending changes, see the
   preview, then apply with progress, pause/stop and retry of failures.
+- **DMARC:** load domains to see their DMARC records and which have none,
+  then set policy, report addresses (`{domain}` becomes each domain) and
+  alignment for all of them. Existing records can be replaced or left alone;
+  report addresses already there (such as Cloudflare DMARC Management) are
+  kept by default.
+- **SSL/TLS:** every domain's SSL/TLS mode, Always Use HTTPS, Automatic HTTPS
+  Rewrites and minimum TLS version in one table; change any of them on the
+  selected domains. The preview lists only real changes (current → new).
 - **Redirects** (Cloudflare Redirect Rules, not Page Rules): whole domain to
   a URL (keeping the path), www → root, root → www, or custom conditions.
   Choose what happens when a domain already has the same redirect. Missing
@@ -37,9 +46,9 @@ app's connect page, which open Cloudflare's form already filled in.
 | --- | --- | --- |
 | Account → Account Settings | Read | listing your accounts |
 | Zone → Zone | Edit | listing, adding, removing, pausing domains |
-| Zone → DNS | Edit | DNS records and the DNS import when adding domains |
+| Zone → DNS | Edit | DNS records, DMARC, and the DNS import when adding domains |
 | Zone → Single Redirect | Edit | redirects |
-| Zone → Zone Settings | Edit | development mode |
+| Zone → Zone Settings | Edit | SSL/TLS settings and development mode |
 
 A **user token** (from your profile) can cover several accounts at once; an
 **account token** covers one account. After connecting, the app checks each

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
-import { checkAccountPermissions, needsAttention } from "./permissionCheck";
+import { checkAccountPermissions, needsAttention, USED_FOR } from "./permissionCheck";
 import { resetUsage, callsInWindow } from "./usage";
 import { clearActivity } from "./activity";
 
@@ -104,5 +104,14 @@ describe("checkAccountPermissions", () => {
     expect(dns.status).toBe("error");
     expect(dns.detail).toContain("Internal error");
     expect(needsAttention([r])).toBe(true);
+  });
+});
+
+describe("USED_FOR", () => {
+  it("says which features need each permission", () => {
+    expect(USED_FOR["Zone Settings: Edit"]).toMatch(/SSL\/TLS/);
+    expect(USED_FOR["DNS: Edit"]).toMatch(/DMARC/);
+    expect(USED_FOR["Single Redirect: Edit"]).toMatch(/Redirects/);
+    expect(USED_FOR["Zone: Edit"]).toMatch(/domains/i);
   });
 });

@@ -28,6 +28,15 @@ function fromProbe(permission: string, p: Probe): PermResult {
     : { permission, status: "error", detail: `Could not check: ${p.message}` };
 }
 
+/** What each permission is needed for, shown beside it on the permissions page. */
+export const USED_FOR: Record<string, string> = {
+  "Account Settings: Read": "Listing your accounts",
+  "Zone: Edit": "Listing, adding and removing domains; pausing Cloudflare",
+  "DNS: Edit": "DNS records, Quick TXT and DMARC",
+  "Single Redirect: Edit": "Redirects (Redirect Rules)",
+  "Zone Settings: Edit": "SSL/TLS mode, Always Use HTTPS, HTTPS rewrites, minimum TLS, development mode",
+};
+
 const ZONE_LEVEL = ["DNS: Edit", "Single Redirect: Edit", "Zone Settings: Edit"];
 
 /**

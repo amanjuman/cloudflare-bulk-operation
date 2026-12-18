@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Account } from "../lib/api";
 import type { Credentials } from "../lib/credentials";
-import { checkAccountPermissions, needsAttention, type AccountPermissions, type PermStatus } from "../lib/permissionCheck";
+import { checkAccountPermissions, needsAttention, USED_FOR, type AccountPermissions, type PermStatus } from "../lib/permissionCheck";
 import { detectTokenKind, tokenEditUrl, type TokenKind } from "../lib/tokenKind";
 
 const LABEL: Record<PermStatus, [string, string]> = {
@@ -75,12 +75,13 @@ export function PermissionsPage({ accounts, credentials, autoContinue, onContinu
             {results.length > 1 && <h2>{account.name}</h2>}
             <table>
               <thead>
-                <tr><th>Permission</th><th>Status</th><th>Detail</th></tr>
+                <tr><th>Permission</th><th>Used for</th><th>Status</th><th>Detail</th></tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.permission}>
                     <td>{r.permission}</td>
+                    <td className="wrap">{USED_FOR[r.permission] ?? ""}</td>
                     <td><span className={`pill ${LABEL[r.status][1]}`}>{LABEL[r.status][0]}</span></td>
                     <td className="wrap">{r.detail ?? ""}</td>
                   </tr>
