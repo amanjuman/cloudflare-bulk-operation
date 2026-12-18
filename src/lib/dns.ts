@@ -1,4 +1,4 @@
-import { apiFetch } from "./api";
+import { ApiError, apiFetch } from "./api";
 import type { Credentials } from "./credentials";
 import { withRetry } from "./runner";
 
@@ -236,22 +236,61 @@ export function updateBody(before: DnsRecord, patch: Partial<RecordInput>): Reco
 
 type ApiRecord = { id: string; type: string; name: string; content?: string; ttl?: number; priority?: number; proxied?: boolean; proxiable?: boolean };
 
-export async function listRecords(zones: Zone[], credentials?: Credentials): Promise<DnsRecord[]> {
-  const all: DnsRecord[] = [];
-  for (const z of zones) {
-    for (let page = 1; page <= 1000; page++) {
-      const { result, resultInfo } = await withRetry(() => apiFetch<ApiRecord[]>("GET", `/api/zones/${z.id}/dns_records?page=${page}`, { credentials }));
-      for (const r of result) {
-        all.push({
-          id: r.id, zoneId: z.id, domain: z.name, type: r.type, name: r.name, content: r.content ?? "", ttl: r.ttl ?? 1,
-          priority: r.priority ?? "", proxied: r.proxied ?? false, proxiable: r.proxiable ?? false,
-        });
-      }
-      const perPage = resultInfo?.per_page ?? 100;
-      if (result.length === 0 || (resultInfo?.total_count !== undefined ? page * perPage >= resultInfo.total_count : result.length < perPage)) break;
+async function zoneRecords(z: Zone, credentials?: Credentials): Promise<DnsRecord[]> {
+  const out: DnsRecord[] = [];
+  for (let page = 1; page <= 1000; page++) {
+    const { result, resultInfo } = await withRetry(() => apiFetch<ApiRecord[]>("GET", `/api/zones/${z.id}/dns_records?page=${page}`, { credentials }));
+    for (const r of result) {
+      out.push({
+        id: r.id, zoneId: z.id, domain: z.name, type: r.type, name: r.name, content: r.content ?? "", ttl: r.ttl ?? 1,
+        priority: r.priority ?? "", proxied: r.proxied ?? false, proxiable: r.proxiable ?? false,
+      });
     }
+    const perPage = resultInfo?.per_page ?? 100;
+    if (result.length === 0 || (resultInfo?.total_count !== undefined ? page * perPage >= resultInfo.total_count : result.length < perPage)) break;
   }
-  return all;
+  return out;
+}
+
+export type LoadResult = { records: DnsRecord[]; failed: { domain: string; message: string }[]; cancelled: boolean };
+
+/**
+ * Loads records of many domains, a few at a time (well inside Cloudflare's 1,200 calls per 5 minutes).
+ * A domain that fails is reported and skipped; the others still load. Results keep the domains' order.
+ */
+export async function loadRecords(
+  zones: Zone[],
+  opts: { credentials?: Credentials; concurrency?: number; onProgress?: (done: number, total: number) => void; signal?: AbortSignal } = {},
+): Promise<LoadResult> {
+  const per: (DnsRecord[] | undefined)[] = new Array(zones.length);
+  const failed: { domain: string; message: string; at: number }[] = [];
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < zones.length && !opts.signal?.aborted) {
+      const at = next++;
+      const z = zones[at]!;
+      try {
+        per[at] = await zoneRecords(z, opts.credentials);
+      } catch (err) {
+        failed.push({ domain: z.name, message: err instanceof ApiError ? err.cloudflareMessage : String(err), at });
+      }
+      opts.onProgress?.(++done, zones.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(opts.concurrency ?? 4, zones.length)) }, worker));
+  return {
+    records: per.flatMap((r) => r ?? []),
+    failed: failed.sort((a, b) => a.at - b.at).map(({ domain, message }) => ({ domain, message })),
+    cancelled: !!opts.signal?.aborted,
+  };
+}
+
+/** All records of the zones, or an error if any zone could not be read. */
+export async function listRecords(zones: Zone[], credentials?: Credentials): Promise<DnsRecord[]> {
+  const r = await loadRecords(zones, { credentials });
+  if (r.failed.length) throw new Error(`Could not read DNS records of ${r.failed.map((f) => `${f.domain} (${f.message})`).join(", ")}`);
+  return r.records;
 }
 
 /** Reads CSV: strips a BOM, picks the separator (comma, semicolon or tab) from the first line, honours quotes. */

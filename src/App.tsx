@@ -17,15 +17,23 @@ type State =
   | { phase: "app"; session: Connected };
 
 
+const TABS: Tab[] = ["domains", "dns", "redirects"];
+const PERMS_OK = "cfbm.permissionsOk";
+const tabFromHash = (): Tab => {
+  const t = window.location.hash.slice(1) as Tab;
+  return TABS.includes(t) ? t : "domains";
+};
+
 export function App() {
   const [state, setState] = useState<State>(() =>
     loadCredentials() ? { phase: "starting" } : { phase: "connect", error: null, remember: false },
   );
-  const [tab, setTab] = useState<Tab>("domains");
+  const [tab, setTab] = useState<Tab>(tabFromHash);
   // A tab stays mounted once opened, so its pending changes survive switching tabs.
-  const [visited, setVisited] = useState<Set<Tab>>(() => new Set(["domains"]));
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set([tabFromHash()]));
   const openTab = (t: Tab) => {
     setTab(t);
+    history.replaceState(null, "", `#${t}`);
     setVisited((v) => (v.has(t) ? v : new Set([...v, t])));
   };
   const [activityOpen, setActivityOpen] = useState(false);
@@ -38,7 +46,12 @@ export function App() {
     let live = true;
     void checkCredentials(stored.credentials).then((r) => {
       if (!live) return;
-      if (r.ok) return setState({ phase: "permissions", session: { ...stored, accounts: r.accounts }, autoContinue: true });
+      if (r.ok) {
+        const session = { ...stored, accounts: r.accounts };
+        // The permission check already passed in this browser tab: go straight back in.
+        if (sessionStorage.getItem(PERMS_OK) === "1") return setState({ phase: "app", session });
+        return setState({ phase: "permissions", session, autoContinue: true });
+      }
       if (r.error.rejected) clearCredentials();
       setState({ phase: "connect", error: r.error, remember: stored.remember });
     });
@@ -49,6 +62,8 @@ export function App() {
 
   function disconnect() {
     clearCredentials();
+    sessionStorage.removeItem(PERMS_OK);
+    history.replaceState(null, "", window.location.pathname);
     clearActivity();
     setActivityOpen(false);
     setVisited(new Set(["domains"]));
@@ -69,7 +84,10 @@ export function App() {
       <ConnectPage
         initialError={state.error}
         initialRemember={state.remember}
-        onConnected={(session) => setState({ phase: "permissions", session, autoContinue: false })}
+        onConnected={(session) => {
+          sessionStorage.removeItem(PERMS_OK);
+          setState({ phase: "permissions", session, autoContinue: false });
+        }}
       />
     );
   }
@@ -81,7 +99,10 @@ export function App() {
         accounts={session.accounts}
         credentials={session.credentials}
         autoContinue={state.autoContinue}
-        onContinue={() => setState({ phase: "app", session })}
+        onContinue={() => {
+          sessionStorage.setItem(PERMS_OK, "1");
+          setState({ phase: "app", session });
+        }}
         onDisconnect={disconnect}
       />
     );

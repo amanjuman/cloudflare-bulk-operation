@@ -141,6 +141,28 @@ describe("App", () => {
     expect(await screen.findByRole("tab", { name: "Domains" })).toBeInTheDocument();
   });
 
+  it("on reload after the check passed, reopens the app on the same tab without checking permissions again", async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ kind: "token", token: "stored" }));
+    sessionStorage.setItem("cfbm.permissionsOk", "1");
+    window.location.hash = "#dns";
+    const f = cloudflare([{ id: "a1", name: "Main" }], ["/settings/ssl"]);
+    render(<App />);
+    expect(await screen.findByRole("tab", { name: "DNS", selected: true })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Token permissions" })).not.toBeInTheDocument();
+    expect(f.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/settings/ssl"))).toEqual([]);
+    window.location.hash = "";
+  });
+
+  it("keeps the open tab in the address so a reload returns to it", async () => {
+    cloudflare([{ id: "a1", name: "Main" }]);
+    const user = await connectWithToken();
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await user.click(await screen.findByRole("tab", { name: "Redirects" }));
+    expect(window.location.hash).toBe("#redirects");
+    expect(sessionStorage.getItem("cfbm.permissionsOk")).toBe("1");
+    window.location.hash = "";
+  });
+
   it("on reload, stops at the permission check when something is missing", async () => {
     sessionStorage.setItem(KEY, JSON.stringify({ kind: "token", token: "stored" }));
     cloudflare([{ id: "a1", name: "Main" }], ["/settings/ssl"]);

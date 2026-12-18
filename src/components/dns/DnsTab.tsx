@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiFetch, type Account } from "../../lib/api";
 import type { Credentials } from "../../lib/credentials";
-import { changeKey, listRecords, mergeChanges, planDelete, planEdit, toApiBody, updateBody, type Change, type DnsRecord, type Skip, type Zone } from "../../lib/dns";
+import { changeKey, loadRecords as loadZoneRecords, mergeChanges, planDelete, planEdit, toApiBody, updateBody, type Change, type DnsRecord, type Skip, type Zone } from "../../lib/dns";
 import { listAllDomains, type Domain } from "../../lib/domains";
 import type { Task } from "../../lib/runner";
 import { useEscape } from "../../lib/useEscape";
@@ -58,19 +58,48 @@ export function DnsTab({ accounts, credentials }: Props) {
     listAllDomains(accounts, credentials).then(setDomains, (e) => setDomainsError(e instanceof ApiError ? e.cloudflareMessage : String(e)));
   }, [accounts, credentials]);
 
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [failedLoads, setFailedLoads] = useState<{ domain: string; message: string }[]>([]);
+  const abort = useRef<AbortController | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(true);
+  const recordsRef = useRef<HTMLElement | null>(null);
+
   const loadRecords = useCallback(async (zones: Zone[]) => {
+    abort.current?.abort();
+    const ac = new AbortController();
+    abort.current = ac;
     setLoading(true);
     setRecordsError("");
+    setFailedLoads([]);
+    setProgress({ done: 0, total: zones.length });
     try {
-      setRecords(await listRecords(zones, credentials));
-      setLoaded(zones);
+      const r = await loadZoneRecords(zones, { credentials, signal: ac.signal, onProgress: (done, total) => setProgress({ done, total }) });
+      if (ac.signal.aborted) return;
+      const ok = new Set(r.records.map((x) => x.zoneId));
+      const failedNames = new Set(r.failed.map((f) => f.domain));
+      setRecords(r.records);
+      setLoaded(zones.filter((z) => ok.has(z.id) || !failedNames.has(z.name)));
+      setFailedLoads(r.failed);
       setSelected(new Set());
+      setFocus("");
+      // Fold the picker away and bring the records into view, so the result of loading is visible.
+      setPickerOpen(false);
+      requestAnimationFrame(() => recordsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
     } catch (e) {
       setRecordsError(e instanceof ApiError ? e.cloudflareMessage : String(e));
     } finally {
-      setLoading(false);
+      if (abort.current === ac) {
+        setLoading(false);
+        setProgress(null);
+      }
     }
   }, [credentials]);
+
+  const cancelLoad = () => {
+    abort.current?.abort();
+    setLoading(false);
+    setProgress(null);
+  };
 
   const pickedZones = (domains ?? []).filter((d) => picked.has(d.id)).map(({ id, name }) => ({ id, name }));
   const recs = records ?? [];
@@ -185,21 +214,48 @@ export function DnsTab({ accounts, credentials }: Props) {
       </div>
 
       <section className="panel">
+        {!pickerOpen ? (
+          <div className="row">
+            <strong className="grow">1. Domains</strong>
+            <span className="note">{loaded.length} domains loaded</span>
+            <button className="btn" onClick={() => setPickerOpen(true)}>Change domains</button>
+            <button className="btn" disabled={loading} onClick={() => void loadRecords(loaded)}>Reload</button>
+          </div>
+        ) : (<>
         <div className="row"><strong className="grow">1. Pick domains ({picked.size} picked)</strong>
-          <button className="btn primary" disabled={picked.size === 0 || loading} onClick={() => void loadRecords(pickedZones)}>
-            {loading ? "Loading…" : `Load records (${picked.size})`}
-          </button>
+          {loading && progress ? (
+            <>
+              <span className="note" role="status">Loading {progress.done} of {progress.total} domains…</span>
+              <progress max={progress.total} value={progress.done} aria-label="Loading records" />
+              <button className="btn" onClick={cancelLoad}>Cancel</button>
+            </>
+          ) : (
+            <button className="btn primary" disabled={picked.size === 0} onClick={() => void loadRecords(pickedZones)}>Load records ({picked.size})</button>
+          )}
         </div>
         {domainsError ? <div className="alert" role="alert">{domainsError}</div> : domains === null ? <p className="sub">Loading domains…</p> : (
-          <DataTable rows={domains} columns={PICKER_COLUMNS.map((c) => c.key === "name" ? { ...c, render: (d: Domain) => (
-            <button className={`btn link${focus === d.id ? " on" : ""}`} title="Show only this domain's records" onClick={() => setFocus((f) => (f === d.id ? "" : d.id))}>{d.name}</button>
-          ) } : c)} rowId={(d) => d.id} selected={picked} onSelected={setPicked} noun="domain" searchPlaceholder="Search domains to pick"
+          <DataTable rows={domains} columns={PICKER_COLUMNS} rowId={(d) => d.id} selected={picked} onSelected={setPicked} noun="domain" searchPlaceholder="Search domains to pick"
             exportName="dns-domains" feedback={pickerFeedback} selectFromListKey="name" slashFocus={false} />
         )}
+        </>)}
       </section>
 
-      <section>
-        <strong>2. Records{loaded.length ? ` of ${loaded.length} domains` : ""}</strong>{focus && <span className="note"> · showing one domain (click its name again to show all)</span>}
+      <section ref={recordsRef}>
+        <div className="row">
+          <strong className="grow">2. Records{loaded.length ? ` of ${loaded.length} domains` : ""}</strong>
+          {loaded.length > 1 && (
+            <select aria-label="Show domain" value={focus} onChange={(e) => setFocus(e.target.value)}>
+              <option value="">All loaded domains</option>
+              {loaded.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+            </select>
+          )}
+        </div>
+        {failedLoads.length > 0 && (
+          <div className="alert" role="alert">
+            Could not load {failedLoads.length} domain{failedLoads.length === 1 ? "" : "s"}: {failedLoads.slice(0, 10).map((f) => `${f.domain} (${f.message})`).join(", ")}
+            {failedLoads.length > 10 ? ` and ${failedLoads.length - 10} more` : ""}. Their records are not shown and nothing will be changed on them.
+          </div>
+        )}
         {recordsError && <div className="alert" role="alert"><strong>Could not load records.</strong><div className="m">{recordsError}</div></div>}
         {records === null ? (
           <p className="note">Pick domains and press Load records.</p>

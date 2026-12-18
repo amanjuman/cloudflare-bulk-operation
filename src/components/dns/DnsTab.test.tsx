@@ -34,7 +34,7 @@ function cloudflare(failOn = "") {
 async function loadBoth() {
   const user = userEvent.setup();
   render(<DnsTab accounts={[A1]} credentials={creds} />);
-  await screen.findByRole("button", { name: "a.com" });
+  await screen.findByText("a.com");
   await user.click(screen.getAllByRole("checkbox", { name: "Select all shown" })[0]!);
   await user.click(screen.getByRole("button", { name: "Load records (2)" }));
   await screen.findByRole("checkbox", { name: "Select b.net MX b.net mx.b.net" });
@@ -78,7 +78,7 @@ describe("DnsTab", () => {
     const writes = cloudflare("/r3");
     const user = await loadBoth();
     await user.type(screen.getByPlaceholderText("Search records"), "192.0.2.1");
-    await user.click(screen.getAllByRole("checkbox", { name: "Select all shown" })[1]!);
+    await user.click(screen.getByRole("checkbox", { name: "Select all shown" }));
     await user.click(screen.getByRole("button", { name: "Edit selected (2)" }));
     await user.selectOptions(screen.getByLabelText("New TTL"), "300");
     await user.click(screen.getByRole("button", { name: "Stage edits" }));
@@ -121,7 +121,7 @@ describe("DnsTab", () => {
     await user.type(screen.getByLabelText("Replace with"), "198.51.100.1");
     await user.click(screen.getByRole("button", { name: "Select and stage 2" }));
     expect(screen.getByRole("button", { name: "Pending changes (2)" })).toBeInTheDocument();
-    expect(screen.getAllByText(/2 selected/)).toHaveLength(2);
+    expect(screen.getByText(/2 selected/)).toBeInTheDocument();
   });
 
   it("edits one cell with a double-click and marks it", async () => {
@@ -148,6 +148,35 @@ describe("DnsTab", () => {
   });
 });
 
+describe("loading many domains", () => {
+  it("loads the domains that can be read and names the ones that could not", async () => {
+    cloudflare();
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes(`${Z2}/dns_records`)
+        ? Response.json({ success: false, errors: [{ code: 10000, message: "Authentication error" }], messages: [], result: null }, { status: 403 })
+        : base(input, init)));
+    const user = userEvent.setup();
+    render(<DnsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("a.com");
+    await user.click(screen.getAllByRole("checkbox", { name: "Select all shown" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Load records (2)" }));
+    expect(await screen.findByRole("checkbox", { name: "Select a.com A a.com 192.0.2.1" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load 1 domain: b.net (Authentication error)");
+  });
+});
+
+describe("after loading", () => {
+  it("folds the domain picker away so the records are in view, and can reopen it", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    expect(screen.queryByPlaceholderText("Search domains to pick")).not.toBeInTheDocument();
+    expect(screen.getByText("2 domains loaded")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Change domains" }));
+    expect(screen.getByPlaceholderText("Search domains to pick")).toBeInTheDocument();
+  });
+});
+
 describe("defaults", () => {
   it("starts new A/AAAA/CNAME rows proxied, like Cloudflare's dashboard, so replacing a record does not turn its proxy off unasked", async () => {
     cloudflare();
@@ -171,7 +200,7 @@ describe("keyboard", () => {
     cloudflare();
     const user = userEvent.setup();
     render(<DnsTab accounts={[A1]} credentials={creds} />);
-    await screen.findByRole("button", { name: "a.com" });
+    await screen.findByText("a.com");
     await user.click(screen.getByRole("button", { name: "Select from list" }));
     expect(screen.getByRole("dialog", { name: "Select from list" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
