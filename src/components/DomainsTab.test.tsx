@@ -128,6 +128,32 @@ describe("DomainsTab", () => {
     expect(screen.getByText(/2 selected/)).toBeInTheDocument();
   });
 
+  it("opens Add domains, and reloads the list on the way back", async () => {
+    const f = stub();
+    const user = userEvent.setup();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.click(screen.getByRole("button", { name: "Add domains" }));
+    expect(screen.getByLabelText("Domains, one per line")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Domains, one per line"), "alpha.com");
+    expect(screen.getByText("Already in Cloudflare; skipped.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back to domains" }));
+    await screen.findByText("alpha.com");
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers Remove selected only when something is selected, and opens the confirmation", async () => {
+    stub();
+    const user = userEvent.setup();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    expect(screen.queryByRole("button", { name: /Remove selected/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select bravo.net" }));
+    await user.click(screen.getByRole("button", { name: "Remove selected (1)" }));
+    expect(screen.getByLabelText("Type 1 to confirm")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove 1 domain" })).toBeDisabled();
+  });
+
   it("reloads on Refresh", async () => {
     const f = stub();
     const user = userEvent.setup();

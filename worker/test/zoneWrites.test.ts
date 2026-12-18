@@ -1,0 +1,122 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import app from "../index";
+import { makeEnv, req, SAME_ORIGIN } from "./helpers";
+
+const ACC = "0123456789abcdef0123456789abcdef";
+const ZONE = "fedcba9876543210fedcba9876543210";
+const CF = "https://api.cloudflare.com/client/v4";
+const TOKEN = { Authorization: "Bearer tok" };
+
+function stubFetch() {
+  const fn = vi.fn(async (_i: RequestInfo | URL, _init?: RequestInit) => Response.json({ success: true, errors: [], messages: [], result: {} }));
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+const send = (method: string, path: string, body?: unknown, headers: Record<string, string> = TOKEN) =>
+  app.fetch(
+    req(path, {
+      method,
+      headers: { ...SAME_ORIGIN, ...headers, "Content-Type": "application/json" },
+      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    }),
+    makeEnv(),
+  );
+const sent = (f: ReturnType<typeof stubFetch>) => {
+  const [url, init] = f.mock.calls[0]!;
+  return { url: String(url), method: init?.method, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) };
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("POST /api/zones (add a domain)", () => {
+  it("creates a full zone in the given account with a body built by the Worker", async () => {
+    const f = stubFetch();
+    const res = await send("POST", "/api/zones", { account: ACC, name: "example.com", extra: "ignored", type: "partial" });
+    expect(res.status).toBe(200);
+    expect(sent(f)).toEqual({ url: `${CF}/zones`, method: "POST", body: { name: "example.com", account: { id: ACC }, type: "full" } });
+  });
+
+  it.each([
+    [{ account: "nope", name: "example.com" }],
+    [{ account: ACC, name: "not a domain" }],
+    [{ account: ACC, name: "Example.com" }],
+    [{ account: ACC, name: "a".repeat(250) + ".com" }],
+    [{ account: ACC }],
+    ["not json"],
+    [[1, 2]],
+  ])("rejects %j with 400 and no upstream call", async (body) => {
+    const f = stubFetch();
+    expect((await send("POST", "/api/zones", body)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("requires credentials", async () => {
+    const f = stubFetch();
+    expect((await send("POST", "/api/zones", { account: ACC, name: "example.com" }, {})).status).toBe(401);
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("DNS scan routes", () => {
+  it("triggers a scan with no body", async () => {
+    const f = stubFetch();
+    expect((await send("POST", `/api/zones/${ZONE}/dns_scan`)).status).toBe(200);
+    expect(sent(f)).toEqual({ url: `${CF}/zones/${ZONE}/dns_records/scan/trigger`, method: "POST", body: undefined });
+  });
+
+  it("lists scanned records page by page", async () => {
+    const f = stubFetch();
+    await send("GET", `/api/zones/${ZONE}/dns_scan?page=2`);
+    expect(sent(f)).toMatchObject({ url: `${CF}/zones/${ZONE}/dns_records/scan/review?page=2&per_page=100`, method: "GET" });
+  });
+
+  it("accepts scanned records, passing on only record fields", async () => {
+    const f = stubFetch();
+    const rec = { type: "A", name: "example.com", content: "192.0.2.1", ttl: 1, proxied: true, id: "x", meta: { a: 1 }, evil: "y" };
+    expect((await send("POST", `/api/zones/${ZONE}/dns_scan/accept`, { accepts: [rec] })).status).toBe(200);
+    expect(sent(f)).toEqual({
+      url: `${CF}/zones/${ZONE}/dns_records/scan/review`,
+      method: "POST",
+      body: { accepts: [{ type: "A", name: "example.com", content: "192.0.2.1", ttl: 1, proxied: true }] },
+    });
+  });
+
+  it.each([
+    [{}],
+    [{ accepts: [] }],
+    [{ accepts: "x" }],
+    [{ accepts: [{ type: "A" }] }],
+    [{ accepts: Array.from({ length: 501 }, () => ({ type: "A", name: "a", content: "b" })) }],
+  ])("rejects accept body %j with 400", async (body) => {
+    const f = stubFetch();
+    expect((await send("POST", `/api/zones/${ZONE}/dns_scan/accept`, body)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed zone id", async () => {
+    const f = stubFetch();
+    expect((await send("POST", "/api/zones/bad/dns_scan")).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("DELETE /api/zones/:zone (remove a domain)", () => {
+  it("deletes exactly that zone", async () => {
+    const f = stubFetch();
+    expect((await send("DELETE", `/api/zones/${ZONE}`)).status).toBe(200);
+    expect(sent(f)).toEqual({ url: `${CF}/zones/${ZONE}`, method: "DELETE", body: undefined });
+  });
+
+  it("refuses a malformed zone id or missing credentials", async () => {
+    const f = stubFetch();
+    expect((await send("DELETE", "/api/zones/bad")).status).toBe(400);
+    expect((await send("DELETE", `/api/zones/${ZONE}`, undefined, {})).status).toBe(401);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("offers no delete on the zone list", async () => {
+    const f = stubFetch();
+    expect((await send("DELETE", "/api/zones")).status).toBe(404);
+    expect(f).not.toHaveBeenCalled();
+  });
+});

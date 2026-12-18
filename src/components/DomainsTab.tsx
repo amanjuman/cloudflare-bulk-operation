@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiError, type Account } from "../lib/api";
 import type { Credentials } from "../lib/credentials";
 import { downloadText, toCsv } from "../lib/csv";
 import { listAllDomains, statusGroup, type Domain, type StatusGroup } from "../lib/domains";
 import { matchesSearch, sortRows, type SortDir } from "../lib/table";
+import { copyText, useFlash } from "../lib/useFlash";
+import { AddDomains } from "./AddDomains";
+import { FlashMessage } from "./FlashMessage";
+import { RemoveDomains } from "./RemoveDomains";
 
 type Props = { accounts: Account[]; credentials: Credentials };
 type SortKey = "name" | "status" | "plan" | "ns1" | "ns2" | "account" | "added";
@@ -28,16 +32,10 @@ export function DomainsTab({ accounts, credentials }: Props) {
   const [status, setStatus] = useState<"all" | StatusGroup>("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "name", dir: "asc" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [flash, setFlash] = useState<{ button: "copy" | "csv"; message: string; ok: boolean } | null>(null);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(flashTimer.current), []);
-
-  /** Immediate feedback: the button label changes and a message shows under the toolbar. */
-  function confirm(button: "copy" | "csv", message: string, ok = true) {
-    clearTimeout(flashTimer.current);
-    setFlash({ button, message, ok });
-    flashTimer.current = setTimeout(() => setFlash(null), 2500);
-  }
+  const { flash, show: confirm, done } = useFlash();
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<Domain[] | null>(null);
+  const existing = useMemo(() => new Set((rows ?? []).map((d) => d.name)), [rows]);
   const plural = (n: number) => `${n} domain${n === 1 ? "" : "s"}`;
 
   useEffect(() => {
@@ -96,12 +94,8 @@ export function DomainsTab({ accounts, credentials }: Props) {
   }
   async function copyNameservers() {
     const text = targets.map((d) => [d.name, ...d.nameservers].join("\t")).join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      confirm("copy", `Copied nameservers for ${plural(targets.length)}.`);
-    } catch {
-      confirm("copy", "Could not copy: your browser blocked the clipboard.", false);
-    }
+    if (await copyText(text)) confirm("copy", `Copied nameservers for ${plural(targets.length)}.`);
+    else confirm("copy", "Could not copy: your browser blocked the clipboard.", false);
   }
   function exportCsv() {
     downloadText(
@@ -115,6 +109,32 @@ export function DomainsTab({ accounts, credentials }: Props) {
   }
 
   const total = rows?.length ?? 0;
+  if (removing) {
+    return (
+      <RemoveDomains
+        domains={removing}
+        credentials={credentials}
+        onClose={() => {
+          setRemoving(null);
+          setSelected(new Set());
+          setLoad((n) => n + 1);
+        }}
+      />
+    );
+  }
+  if (adding) {
+    return (
+      <AddDomains
+        accounts={accounts}
+        credentials={credentials}
+        existing={existing}
+        onClose={() => {
+          setAdding(false);
+          setLoad((n) => n + 1);
+        }}
+      />
+    );
+  }
   return (
     <main>
       <div className="row toolbar">
@@ -126,16 +146,20 @@ export function DomainsTab({ accounts, credentials }: Props) {
           <option value="other">Other</option>
         </select>
         <button className="btn" onClick={() => setLoad((n) => n + 1)} disabled={rows === null && !error}>Refresh</button>
-        <button className={`btn w-copy${flash?.button === "copy" && flash.ok ? " done" : ""}`} onClick={copyNameservers} disabled={targets.length === 0}>
-          {flash?.button === "copy" && flash.ok ? "✓ Copied" : "Copy nameservers"}
+        <button className={`btn w-copy${done("copy") ? " done" : ""}`} onClick={copyNameservers} disabled={targets.length === 0}>
+          {done("copy") ? "✓ Copied" : "Copy nameservers"}
         </button>
-        <button className={`btn w-csv${flash?.button === "csv" ? " done" : ""}`} onClick={exportCsv} disabled={targets.length === 0}>
-          {flash?.button === "csv" ? "✓ Downloaded" : "Export CSV"}
+        <button className={`btn w-csv${done("csv") ? " done" : ""}`} onClick={exportCsv} disabled={targets.length === 0}>
+          {done("csv") ? "✓ Downloaded" : "Export CSV"}
         </button>
+        {selected.size > 0 && (
+          <button className="btn danger" onClick={() => setRemoving((rows ?? []).filter((d) => selected.has(d.id)))}>
+            Remove selected ({selected.size})
+          </button>
+        )}
+        <button className="btn primary" onClick={() => setAdding(true)} disabled={rows === null && !error}>Add domains</button>
       </div>
-      <div className={`flash${flash ? (flash.ok ? " ok" : " bad") : ""}`} role="status" aria-label="Action result">
-        {flash?.message ?? ""}
-      </div>
+      <FlashMessage flash={flash} />
 
       {error ? (
         <div className="alert" role="alert">

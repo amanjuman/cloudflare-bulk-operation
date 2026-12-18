@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "types": ["@cloudflare/workers-types", "vite/client", "@cloudflare/vitest-plugin/types"]
   },
-  "include": ["worker", "src", "vite.config.ts", "vitest.config.ts"]
+  "include": ["worker", "src", "shared", "vite.config.ts", "vitest.config.ts"]
 }
