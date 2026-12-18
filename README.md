@@ -26,7 +26,7 @@ done; domains, DNS and redirects follow.
 
 ## Deploy your own copy
 
-You need Node.js 22 or newer and a free Cloudflare account.
+You need Node.js 22.19 or newer (Wrangler requires it) and a free Cloudflare account.
 
 ```sh
 git clone <this repository>
