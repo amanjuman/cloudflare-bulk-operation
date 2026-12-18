@@ -1,0 +1,149 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DnsTab } from "./DnsTab";
+
+const A1 = { id: "0123456789abcdef0123456789abcdef", name: "Main", type: "standard" };
+const creds = { kind: "token" as const, token: "tok" };
+const Z1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const Z2 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const zone = (id: string, name: string) => ({ id, name, status: "active", plan: { name: "Free" }, name_servers: [], account: A1, created_on: "" });
+const rec = (id: string, type: string, name: string, content: string, extra = {}) => ({ id, type, name, content, ttl: 1, proxied: false, proxiable: type !== "TXT" && type !== "MX", ...extra });
+const RECORDS: Record<string, unknown[]> = {
+  [Z1]: [rec("r1", "A", "a.com", "192.0.2.1"), rec("r2", "TXT", "a.com", "hello")],
+  [Z2]: [rec("r3", "A", "b.net", "192.0.2.1"), rec("r4", "MX", "b.net", "mx.b.net", { priority: 10 })],
+};
+const ok = (result: unknown, n?: number) => Response.json({ success: true, errors: [], messages: [], result, result_info: n === undefined ? undefined : { page: 1, per_page: 100, count: n, total_count: n } });
+
+function cloudflare(failOn = "") {
+  const writes: string[] = [];
+  const f = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    const method = init?.method ?? "GET";
+    if (path.startsWith("/api/zones?")) return ok([zone(Z1, "a.com"), zone(Z2, "b.net")], 2);
+    const m = /\/api\/zones\/(\w+)\/dns_records\?/.exec(path);
+    if (m && method === "GET") return ok(RECORDS[m[1]!], RECORDS[m[1]!]!.length);
+    writes.push(`${method} ${path.replace(/\?.*/, "")} ${init?.body ?? ""}`.trim());
+    if (failOn && path.includes(failOn)) return Response.json({ success: false, errors: [{ code: 81058, message: "An identical record already exists." }], messages: [], result: null }, { status: 400 });
+    return ok({ id: "new" });
+  });
+  vi.stubGlobal("fetch", f);
+  return writes;
+}
+
+async function loadBoth() {
+  const user = userEvent.setup();
+  render(<DnsTab accounts={[A1]} credentials={creds} />);
+  await screen.findByRole("button", { name: "a.com" });
+  await user.click(screen.getAllByRole("checkbox", { name: "Select all shown" })[0]!);
+  await user.click(screen.getByRole("button", { name: "Load records (2)" }));
+  await screen.findByRole("checkbox", { name: "Select b.net MX b.net mx.b.net" });
+  return user;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("DnsTab", () => {
+  it("adds a record across domains: preview shows create, replace (old → new) and skips, then applies in order", async () => {
+    const writes = cloudflare();
+    const user = await loadBoth();
+    await user.click(screen.getByRole("button", { name: "Add records" }));
+    const panel = screen.getByRole("region", { name: "Add records" });
+    await user.clear(within(panel).getByLabelText("Content 1"));
+    await user.type(within(panel).getByLabelText("Content 1"), "203.0.113.7");
+    await user.click(within(panel).getByRole("button", { name: "+ Row" }));
+    await user.selectOptions(within(panel).getByLabelText("Type 2"), "TXT");
+    await user.type(within(panel).getByLabelText("Content 2"), "hello");
+    await user.click(within(panel).getByRole("button", { name: /Stage 2 records × 2 domains/ }));
+    expect(screen.getByRole("button", { name: "Pending changes (3)" })).toBeInTheDocument();
+    expect(writes).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Preview and apply" }));
+    expect(within(screen.getByRole("table", { name: "Preview update" })).getAllByText("content: 192.0.2.1 → 203.0.113.7")).toHaveLength(2);
+    expect(within(screen.getByRole("table", { name: "Preview create" })).getByText("TXT b.net")).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "Preview skipped" })).getByText("skip, already exists")).toBeInTheDocument();
+    expect(writes).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Apply 3 changes" }));
+    expect(await screen.findByText(/Finished: 3 of 3 · 3 done · 0 failed/)).toBeInTheDocument();
+    expect(writes).toEqual([
+      `PATCH /api/zones/${Z1}/dns_records/r1 {"type":"A","content":"203.0.113.7","ttl":1,"proxied":false}`,
+      `PATCH /api/zones/${Z2}/dns_records/r3 {"type":"A","content":"203.0.113.7","ttl":1,"proxied":false}`,
+      `POST /api/zones/${Z2}/dns_records {"type":"TXT","name":"b.net","content":"hello","ttl":1}`,
+    ]);
+    expect(screen.getByText("Updated: 2 · Created: 1")).toBeInTheDocument();
+  });
+
+  it("edits selected records, and shows a forced failure with Cloudflare's reason", async () => {
+    const writes = cloudflare("/r3");
+    const user = await loadBoth();
+    await user.type(screen.getByPlaceholderText("Search records"), "192.0.2.1");
+    await user.click(screen.getAllByRole("checkbox", { name: "Select all shown" })[1]!);
+    await user.click(screen.getByRole("button", { name: "Edit selected (2)" }));
+    await user.selectOptions(screen.getByLabelText("New TTL"), "300");
+    await user.click(screen.getByRole("button", { name: "Stage edits" }));
+    await user.click(screen.getByRole("button", { name: "Preview and apply" }));
+    await user.click(screen.getByRole("button", { name: "Apply 2 changes" }));
+    expect(await screen.findByText(/1 done · 1 failed/)).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Failures" })).toHaveTextContent("An identical record already exists.");
+    expect(writes).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Retry failed" })).toBeInTheDocument();
+  });
+
+  it("stages deletes of selected records and lets one be removed from the pending list", async () => {
+    const writes = cloudflare();
+    const user = await loadBoth();
+    await user.click(screen.getByRole("checkbox", { name: "Select a.com TXT a.com hello" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select b.net MX b.net mx.b.net" }));
+    await user.click(screen.getByRole("button", { name: "Delete selected (2)" }));
+    await user.click(screen.getByRole("button", { name: "Pending changes (2)" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Pending changes" })).getByRole("button", { name: "Remove Delete MX b.net" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Pending changes" })).getByRole("button", { name: "Preview and apply" }));
+    await user.click(screen.getByRole("button", { name: "Apply 1 changes" }));
+    await screen.findByText(/Finished: 1 of 1/);
+    expect(writes).toEqual([`DELETE /api/zones/${Z1}/dns_records/r2`]);
+  });
+
+  it("quick TXT skips domains that already have the value", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    await user.click(screen.getByRole("button", { name: "Quick TXT" }));
+    await user.type(screen.getByLabelText(/TXT values/), "hello");
+    await user.click(screen.getByRole("button", { name: "Stage TXT records" }));
+    expect(screen.getByRole("button", { name: "Pending changes (1)" })).toBeInTheDocument();
+  });
+
+  it("finds and replaces content, selecting the matches", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    await user.click(screen.getByRole("button", { name: "Find and replace" }));
+    await user.type(screen.getByLabelText("Find"), "192.0.2.1");
+    await user.type(screen.getByLabelText("Replace with"), "198.51.100.1");
+    await user.click(screen.getByRole("button", { name: "Select and stage 2" }));
+    expect(screen.getByRole("button", { name: "Pending changes (2)" })).toBeInTheDocument();
+    expect(screen.getAllByText(/2 selected/)).toHaveLength(2);
+  });
+
+  it("edits one cell with a double-click and marks it", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    const row = screen.getByRole("checkbox", { name: "Select a.com A a.com 192.0.2.1" }).closest("tr")!;
+    await user.dblClick(within(row).getByText("192.0.2.1"));
+    await user.clear(screen.getByLabelText("New value"));
+    await user.type(screen.getByLabelText("New value"), "192.0.2.50");
+    await user.click(screen.getByRole("button", { name: "Stage" }));
+    await waitFor(() => expect(within(row).getByText("192.0.2.1").closest("td")).toHaveClass("edited"));
+    expect(screen.getByRole("button", { name: "Pending changes (1)" })).toBeInTheDocument();
+  });
+
+  it("imports records from a CSV file, skipping unknown domains", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    await user.click(screen.getByRole("button", { name: "Import CSV" }));
+    const file = new File(["domain,type,name,value\na.com,TXT,@,new-token\nnot-mine.org,A,@,192.0.2.1\n"], "r.csv", { type: "text/csv" });
+    await user.upload(screen.getByLabelText("CSV file"), file);
+    expect(await screen.findByText(/1 for domains not in your account/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stage 1 creates" }));
+    expect(screen.getByRole("button", { name: "Pending changes (1)" })).toBeInTheDocument();
+  });
+});

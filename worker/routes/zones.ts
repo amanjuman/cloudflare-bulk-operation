@@ -35,7 +35,7 @@ zone.get("/dns_records", (c) => {
   const page = parsePage(c.req.query("page"));
   if (page === null) return errorResponse(400, "invalid_page", "Invalid page");
   return cfFetch(c.get("creds"), "GET", `/zones/${c.get("zone")}/dns_records`, {
-    query: { page: String(page), per_page: "50" },
+    query: { page: String(page), per_page: "100" },
   });
 });
 
@@ -64,6 +64,80 @@ zones.post("/zones", requireCredentials(), async (c) => {
   if (typeof name !== "string" || !DOMAIN.test(name)) return errorResponse(400, "invalid_domain", "Invalid domain name");
   return cfFetch(c.get("creds"), "POST", "/zones", { body: { name, account: { id: account }, type: "full" } });
 });
+
+const DNS_TYPES = new Set(["A", "AAAA", "CNAME", "TXT", "MX", "NS", "SRV", "CAA"]);
+const DATA_KEYS = ["priority", "weight", "port", "target", "flags", "tag", "value"];
+const int = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+
+/** Checks a record body and keeps only record fields. `partial` is for edits, where every field is optional. */
+function cleanRecord(b: Record<string, unknown> | null, partial: boolean): Record<string, unknown> | string {
+  if (!b) return "Invalid request body";
+  const out: Record<string, unknown> = {};
+  if ("type" in b || !partial) {
+    if (typeof b.type !== "string" || !DNS_TYPES.has(b.type)) return "Unsupported record type";
+    out.type = b.type;
+  }
+  if ("name" in b || !partial) {
+    if (typeof b.name !== "string" || b.name.length < 1 || b.name.length > 255) return "Invalid record name";
+    out.name = b.name;
+  }
+  if ("content" in b) {
+    if (typeof b.content !== "string" || b.content.length > 4096) return "Invalid record content";
+    out.content = b.content;
+  }
+  if ("data" in b) {
+    const d = b.data;
+    if (typeof d !== "object" || d === null || Array.isArray(d)) return "Invalid record data";
+    const clean: Record<string, unknown> = {};
+    for (const k of DATA_KEYS) {
+      const v = (d as Record<string, unknown>)[k];
+      if (v === undefined) continue;
+      if (typeof v !== "string" && typeof v !== "number") return "Invalid record data";
+      clean[k] = v;
+    }
+    out.data = clean;
+  }
+  if (!partial && out.content === undefined && out.data === undefined) return "A record needs content";
+  if ("ttl" in b) {
+    if (!(b.ttl === 1 || int(b.ttl, 30, 86400))) return "TTL must be 1 (Auto) or 30 to 86400 seconds";
+    out.ttl = b.ttl;
+  }
+  if ("proxied" in b) {
+    if (typeof b.proxied !== "boolean") return "Proxied must be true or false";
+    out.proxied = b.proxied;
+  }
+  if ("priority" in b) {
+    if (!int(b.priority, 0, 65535)) return "Priority must be 0 to 65535";
+    out.priority = b.priority;
+  }
+  if ("comment" in b) {
+    if (typeof b.comment !== "string" || b.comment.length > 500) return "Invalid comment";
+    out.comment = b.comment;
+  }
+  if (partial && Object.keys(out).length === 0) return "Nothing to change";
+  return out;
+}
+
+zone.post("/dns_records", async (c) => {
+  const rec = cleanRecord(await readJson(c), false);
+  if (typeof rec === "string") return errorResponse(400, "invalid_record", rec);
+  return cfFetch(c.get("creds"), "POST", `/zones/${c.get("zone")}/dns_records`, { body: rec });
+});
+
+const recordId = async (c: { req: { param: (k: string) => string | undefined } }, next: () => Promise<void>) => {
+  if (!ID.test(c.req.param("record") ?? "")) return errorResponse(400, "invalid_record_id", "Invalid record id");
+  await next();
+};
+
+zone.patch("/dns_records/:record", recordId, async (c) => {
+  const rec = cleanRecord(await readJson(c), true);
+  if (typeof rec === "string") return errorResponse(400, "invalid_record", rec);
+  return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}/dns_records/${c.req.param("record")}`, { body: rec });
+});
+
+zone.delete("/dns_records/:record", recordId, (c) =>
+  cfFetch(c.get("creds"), "DELETE", `/zones/${c.get("zone")}/dns_records/${c.req.param("record")}`),
+);
 
 zone.delete("/", (c) => cfFetch(c.get("creds"), "DELETE", `/zones/${c.get("zone")}`));
 

@@ -109,3 +109,6 @@ tr.filterrow input { width: 100%; min-width: 60px; padding: 2px 6px; }
 td.edited { background: var(--warn-soft); }
 tr.staged-delete td { text-decoration: line-through; color: var(--muted); }
 .runview progress { flex: 1; min-width: 160px; }
+.recfields input.w-name { width: 130px; }
+.w-num { width: 80px; }
+.recfields { flex: 1; }

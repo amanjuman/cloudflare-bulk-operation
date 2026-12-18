@@ -26,7 +26,7 @@ describe("read-only zone routes", () => {
   it.each([
     [`/api/zones?account=${ACC}`, `${CF}/zones?account.id=${ACC}&page=1&per_page=50`],
     [`/api/zones?account=${ACC}&page=2`, `${CF}/zones?account.id=${ACC}&page=2&per_page=50`],
-    [`/api/zones/${ZONE}/dns_records`, `${CF}/zones/${ZONE}/dns_records?page=1&per_page=50`],
+    [`/api/zones/${ZONE}/dns_records`, `${CF}/zones/${ZONE}/dns_records?page=1&per_page=100`],
     [`/api/zones/${ZONE}/redirects`, `${CF}/zones/${ZONE}/rulesets/phases/http_request_dynamic_redirect/entrypoint`],
     [`/api/zones/${ZONE}/settings/ssl`, `${CF}/zones/${ZONE}/settings/ssl`],
   ])("%s makes exactly one GET to %s", async (path, upstream) => {
@@ -60,14 +60,14 @@ describe("read-only zone routes", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
-  it("does not offer other zone settings or write methods", async () => {
+  it("does not offer other zone settings, and refuses an invalid record before calling Cloudflare", async () => {
     const f = stubFetch();
     expect((await call(`/api/zones/${ZONE}/settings/always_use_https`)).status).toBe(404);
     const post = await app.fetch(
       req(`/api/zones/${ZONE}/dns_records`, { method: "POST", headers: { ...SAME_ORIGIN, ...TOKEN }, body: "{}" }),
       makeEnv(),
     );
-    expect(post.status).toBe(404);
+    expect(post.status).toBe(400);
     expect(f).not.toHaveBeenCalled();
   });
 });

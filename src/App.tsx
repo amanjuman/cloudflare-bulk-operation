@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityLog } from "./components/ActivityLog";
 import { ConnectPage, type Connected } from "./components/ConnectPage";
 import { DomainsTab } from "./components/DomainsTab";
+import { DnsTab } from "./components/dns/DnsTab";
 import { PermissionsPage } from "./components/PermissionsPage";
 import { Placeholder } from "./components/Placeholder";
 import { TopBar, type Tab } from "./components/TopBar";
@@ -22,6 +23,12 @@ export function App() {
     loadCredentials() ? { phase: "starting" } : { phase: "connect", error: null, remember: false },
   );
   const [tab, setTab] = useState<Tab>("domains");
+  // A tab stays mounted once opened, so its pending changes survive switching tabs.
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set(["domains"]));
+  const openTab = (t: Tab) => {
+    setTab(t);
+    setVisited((v) => (v.has(t) ? v : new Set([...v, t])));
+  };
   const [activityOpen, setActivityOpen] = useState(false);
   const closeActivity = useCallback(() => setActivityOpen(false), []);
 
@@ -45,6 +52,8 @@ export function App() {
     clearCredentials();
     clearActivity();
     setActivityOpen(false);
+    setVisited(new Set(["domains"]));
+    setTab("domains");
     setState({ phase: "connect", error: null, remember: false });
   }
 
@@ -83,18 +92,22 @@ export function App() {
     <>
       <TopBar
         tab={tab}
-        onTab={setTab}
+        onTab={openTab}
         accounts={state.session.accounts}
         onActivity={() => setActivityOpen((o) => !o)}
         onDisconnect={disconnect}
       />
-      <div role="tabpanel">
-        {tab === "domains" ? (
-          <DomainsTab accounts={state.session.accounts} credentials={state.session.credentials} />
-        ) : (
-          <Placeholder title={TITLES[tab]} />
-        )}
-      </div>
+      {(["domains", "dns", "redirects"] as Tab[]).filter((t) => visited.has(t)).map((t) => (
+        <div role="tabpanel" key={t} hidden={tab !== t}>
+          {t === "domains" ? (
+            <DomainsTab accounts={state.session.accounts} credentials={state.session.credentials} />
+          ) : t === "dns" ? (
+            <DnsTab accounts={state.session.accounts} credentials={state.session.credentials} />
+          ) : (
+            <Placeholder title={TITLES[t]} />
+          )}
+        </div>
+      ))}
       {activityOpen && <ActivityLog onClose={closeActivity} />}
     </>
   );

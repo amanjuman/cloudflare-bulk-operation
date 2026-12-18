@@ -42,6 +42,8 @@ type Props<T> = {
   onCellDoubleClick?: (row: T, key: keyof T & string) => void;
   cellClass?: (row: T, key: keyof T & string) => string | undefined;
   rowClass?: (row: T) => string | undefined;
+  /** Accessible name for a row's checkbox; defaults to the first column's value. */
+  rowLabel?: (row: T) => string;
   initialSort?: { key: keyof T & string; dir: SortDir };
   /** "/" focuses this table's search box (only one table per screen should claim it). */
   slashFocus?: boolean;
@@ -272,7 +274,7 @@ export function DataTable<T>(p: Props<T>) {
                 <tr key={`g:${it.group}`} className="grouprow"><td colSpan={visible.length + 1}>{it.group || "(blank)"} ({it.count})</td></tr>
               ) : (
                 <tr key={rowId(it.row)} className={p.rowClass?.(it.row)}>
-                  <td><input type="checkbox" aria-label={`Select ${String(cell(it.row, columns[0]!.key))}`} checked={selected.has(rowId(it.row))} onChange={() => toggle(rowId(it.row))} /></td>
+                  <td><input type="checkbox" aria-label={`Select ${p.rowLabel ? p.rowLabel(it.row) : String(cell(it.row, columns[0]!.key))}`} checked={selected.has(rowId(it.row))} onChange={() => toggle(rowId(it.row))} /></td>
                   {visible.map((c) => (
                     <td key={c.key} className={[c.mono ? "m" : "", p.cellClass?.(it.row, c.key) ?? ""].join(" ").trim() || undefined}
                       onDoubleClick={p.onCellDoubleClick ? () => p.onCellDoubleClick!(it.row, c.key) : undefined}>
