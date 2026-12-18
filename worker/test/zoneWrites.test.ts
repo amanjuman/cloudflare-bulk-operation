@@ -169,3 +169,23 @@ describe("SSL/TLS settings", () => {
     expect(sent(f).url).toBe(`${CF}/zones/${ZONE}/settings/${setting}`);
   });
 });
+
+describe("Cloudflare DMARC Management", () => {
+  it("reads the zone's DMARC Management status", async () => {
+    const f = stubFetch();
+    expect((await send("GET", `/api/zones/${ZONE}/dmarc_management`)).status).toBe(200);
+    expect(sent(f)).toEqual({ url: `${CF}/zones/${ZONE}/email/auth/dmarc-reports`, method: "GET", body: undefined });
+  });
+
+  it.each([true, false])("turns it %s, sending only `enabled`", async (enabled) => {
+    const f = stubFetch();
+    expect((await send("PATCH", `/api/zones/${ZONE}/dmarc_management`, { enabled, skip_wizard: true, extra: 1 })).status).toBe(200);
+    expect(sent(f)).toEqual({ url: `${CF}/zones/${ZONE}/email/auth/dmarc-reports`, method: "PATCH", body: { enabled } });
+  });
+
+  it.each([[{ enabled: "yes" }], [{}], ["nope"]])("rejects %j", async (body) => {
+    const f = stubFetch();
+    expect((await send("PATCH", `/api/zones/${ZONE}/dmarc_management`, body)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+});

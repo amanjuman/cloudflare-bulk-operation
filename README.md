@@ -24,7 +24,8 @@ uses Cloudflare's public API with credentials you provide.
   then set policy, report addresses (`{domain}` becomes each domain) and
   alignment for all of them. Existing records can be replaced or left alone;
   report addresses already there (such as Cloudflare DMARC Management) are
-  kept by default.
+  kept by default. Cloudflare DMARC Management can be turned on or off for
+  the loaded domains, with each domain's status shown.
 - **SSL/TLS:** every domain's SSL/TLS mode, Always Use HTTPS, Automatic HTTPS
   Rewrites and minimum TLS version in one table; change any of them on the
   selected domains. The preview lists only real changes (current → new).
@@ -48,7 +49,7 @@ app's connect page, which open Cloudflare's form already filled in.
 | Zone → Zone | Edit | listing, adding, removing, pausing domains |
 | Zone → DNS | Edit | DNS records, DMARC, and the DNS import when adding domains |
 | Zone → Single Redirect | Edit | redirects |
-| Zone → Zone Settings | Edit | SSL/TLS settings and development mode |
+| Zone → Zone Settings | Edit | SSL/TLS settings, development mode, Cloudflare DMARC Management |
 
 A **user token** (from your profile) can cover several accounts at once; an
 **account token** covers one account. After connecting, the app checks each

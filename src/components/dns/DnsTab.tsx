@@ -9,6 +9,7 @@ import { useFlash } from "../../lib/useFlash";
 import { useRunner } from "../../lib/useRunner";
 import { DataTable, type Column } from "../DataTable";
 import { RunView } from "../RunView";
+import { DmarcManagement } from "./DmarcManagement";
 import { AddRecordsPanel, DmarcPanel, EditSelectedPanel, FindReplacePanel, ImportCsvPanel, QuickChangePanel, QuickTxtPanel } from "./panels";
 
 type Props = { accounts: Account[]; credentials: Credentials; /** "dmarc" shows only DMARC records with the DMARC form open. */ mode?: "dns" | "dmarc" };
@@ -338,6 +339,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             {isDmarc && (
               <p className="note">{withoutDmarc.length ? `No DMARC record yet: ${withoutDmarc.join(", ")}` : "Every loaded domain has a DMARC record."}</p>
             )}
+            {isDmarc && <DmarcManagement zones={loaded} credentials={credentials} onChanged={() => void loadRecords(loaded)} />}
             {isDmarc ? (
             <div className="row toolbar">
               <button className="btn" onClick={() => setPanel("dmarc")}>DMARC settings</button>

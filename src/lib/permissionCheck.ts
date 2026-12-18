@@ -34,7 +34,7 @@ export const USED_FOR: Record<string, string> = {
   "Zone: Edit": "Listing, adding and removing domains; pausing Cloudflare",
   "DNS: Edit": "DNS records, Quick TXT and DMARC",
   "Single Redirect: Edit": "Redirects (Redirect Rules)",
-  "Zone Settings: Edit": "SSL/TLS mode, Always Use HTTPS, HTTPS rewrites, minimum TLS, development mode",
+  "Zone Settings: Edit": "SSL/TLS mode, Always Use HTTPS, HTTPS rewrites, minimum TLS, development mode, Cloudflare DMARC Management",
 };
 
 const ZONE_LEVEL = ["DNS: Edit", "Single Redirect: Edit", "Zone Settings: Edit"];

@@ -235,6 +235,15 @@ zone.patch("/settings/:setting", async (c) => {
   return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}/settings/${name}`, { body: { value: body.value } });
 });
 
+/** Cloudflare DMARC Management (Email > DMARC Management). Only `enabled` is passed on. */
+zone.get("/dmarc_management", (c) => cfFetch(c.get("creds"), "GET", `/zones/${c.get("zone")}/email/auth/dmarc-reports`));
+
+zone.patch("/dmarc_management", async (c) => {
+  const body = await readJson(c);
+  if (!body || typeof body.enabled !== "boolean") return errorResponse(400, "invalid_value", "enabled must be true or false");
+  return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}/email/auth/dmarc-reports`, { body: { enabled: body.enabled } });
+});
+
 zone.post("/dns_scan", (c) => cfFetch(c.get("creds"), "POST", `/zones/${c.get("zone")}/dns_records/scan/trigger`));
 
 zone.get("/dns_scan", (c) => {
