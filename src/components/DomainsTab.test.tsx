@@ -102,21 +102,15 @@ describe("DomainsTab", () => {
   });
 
   it("puts the button label back after a moment", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      stub();
-      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-      vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-      render(<DomainsTab accounts={[A1]} credentials={creds} />);
-      await screen.findByText("alpha.com");
-      await user.click(screen.getByRole("button", { name: "Copy nameservers" }));
-      await screen.findByRole("button", { name: "✓ Copied" });
-      await vi.advanceTimersByTimeAsync(2500);
-      expect(await screen.findByRole("button", { name: "Copy nameservers" })).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    stub();
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.click(screen.getByRole("button", { name: "Copy nameservers" }));
+    await screen.findByRole("button", { name: "✓ Copied" });
+    expect(await screen.findByRole("button", { name: "Copy nameservers" }, { timeout: 4000 })).toBeInTheDocument();
+  }, 8000);
 
   it("selects exactly the shown rows with the header checkbox", async () => {
     stub();

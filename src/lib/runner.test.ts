@@ -76,3 +76,21 @@ describe("createRunner", () => {
     expect(r.state().tasks[1]!.status).toBe("done");
   });
 });
+
+describe("retry modes", () => {
+  it("in rateLimit mode, retries a 429 but not a 5xx or network error, so creates are not sent twice", async () => {
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const fail502 = vi.fn().mockRejectedValue(new ApiError(502, "upstream_unreachable", "x"));
+    await expect(withRetry(fail502, sleep, "rateLimit")).rejects.toThrow();
+    expect(fail502).toHaveBeenCalledTimes(1);
+    const fail429 = vi.fn().mockRejectedValueOnce(new ApiError(429, 971, "slow")).mockResolvedValue("ok");
+    expect(await withRetry(fail429, sleep, "rateLimit")).toBe("ok");
+  });
+
+  it("the runner honours a task's retry mode", async () => {
+    const run = vi.fn().mockRejectedValue(new ApiError(504, "timeout", "x"));
+    const runner = createRunner([{ id: "1", label: "create", retry: "rateLimit", run }], () => {}, async () => {});
+    await runner.start();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});

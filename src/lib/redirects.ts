@@ -160,8 +160,16 @@ export function planRules(
 /** Copies a rule to another domain: the source domain name is swapped in the condition and description. */
 export function copyRuleTo(rule: Rule, from: string, to: string): Rule {
   const esc = from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const swap = (s: string) => s.replace(new RegExp(`(?<![\\w-])${esc}(?![\\w-])`, "gi"), to);
-  return { ...rule, expression: swap(rule.expression), description: swap(rule.description || `${APP_PREFIX} copied`) };
+  // The domain or a subdomain of it, but not a longer name like a.com.example or xa.com.
+  const swap = (s: string) => s.replace(new RegExp(`(?<![\\w-])${esc}(?![\\w-]|\\.[\\w-])`, "gi"), to);
+  const t = rule.action_parameters.from_value.target_url;
+  const target = t.value !== undefined ? { value: swap(t.value) } : t.expression !== undefined ? { expression: swap(t.expression) } : t;
+  return {
+    ...rule,
+    expression: swap(rule.expression),
+    description: swap(rule.description || `${APP_PREFIX} copied`),
+    action_parameters: { from_value: { ...rule.action_parameters.from_value, target_url: target } },
+  };
 }
 
 type ApiRule = { id: string; expression: string; description?: string; enabled?: boolean; action?: string; action_parameters?: Rule["action_parameters"] };

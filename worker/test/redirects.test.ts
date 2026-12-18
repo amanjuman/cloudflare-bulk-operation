@@ -76,6 +76,8 @@ describe("redirect rule writes", () => {
     [{ ...RULE_BODY, action_parameters: { from_value: { status_code: 200, target_url: { value: "https://b.com" } } } }],
     [{ ...RULE_BODY, action_parameters: { from_value: { status_code: 301, target_url: { value: "javascript:alert(1)" } } } }],
     [{ ...RULE_BODY, action_parameters: { from_value: { status_code: 301, target_url: {} } } }],
+    [{ ...RULE_BODY, action_parameters: { from_value: { status_code: 301, target_url: { expression: 'concat("javascript:x", http.request.uri.path)' } } } }],
+    [{ ...RULE_BODY, action_parameters: { from_value: { status_code: 301, target_url: { expression: "http.request.full_uri" } } } }],
   ])("rejects an invalid rule %#", async (body) => {
     const f = stubFetch();
     expect((await send("POST", `/api/zones/${ZONE}/redirects/${RS}/rules`, body)).status).toBe(400);

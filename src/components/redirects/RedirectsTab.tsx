@@ -63,7 +63,8 @@ export function RedirectsTab({ accounts, credentials }: Props) {
     mode === "whole" ? { kind: "whole", target, status, keepPath, includeWww }
       : mode === "custom" ? { kind: "custom", conditions: conds, target, status, preserveQuery }
         : { kind: mode, status };
-  const specReady = mode === "wwwToRoot" || mode === "rootToWww" || (/^https?:\/\/\S+$/i.test(target.trim()) && (mode === "whole" || conds.every((c) => c.value.trim())));
+  const pathClash = mode === "whole" && keepPath && /[?#]/.test(target);
+  const specReady = mode === "wwwToRoot" || mode === "rootToWww" || (/^https?:\/\/\S+$/i.test(target.trim()) && !pathClash && (mode === "whole" || conds.every((c) => c.value.trim())));
 
   async function withBusy<T>(label: string, fn: () => Promise<T>): Promise<T | undefined> {
     setBusy(label);
@@ -115,6 +116,7 @@ export function RedirectsTab({ accounts, credentials }: Props) {
         id: `${n}:${i.zoneId}:${i.action}`,
         label: i.action === "placeholder" ? `${i.domain}: proxied A record for ${i.host}` : `${i.domain}: ${i.rule.expression}`,
         group: i.action === "placeholder" ? "DNS placeholders" : i.action === "replace" ? "Replaced" : "Created",
+        retry: i.action === "replace" ? "all" : "rateLimit",
         run: () => {
           if (i.action === "placeholder") return apiFetch("POST", `${base(i.zoneId)}/dns_records`, { body: { ...PLACEHOLDER, name: i.host }, credentials });
           if (i.action === "init") return apiFetch("POST", `${base(i.zoneId)}/redirects/init`, { body: i.rule, credentials });
@@ -220,6 +222,7 @@ export function RedirectsTab({ accounts, credentials }: Props) {
           <>
             <label className="f" htmlFor="rd-target">Target URL (@ is replaced by the domain)</label>
             <input id="rd-target" className="full m" placeholder="https://new-site.example" value={target} onChange={(e) => setTarget(e.target.value)} />
+            {pathClash && <p className="note warntext">With "Keep path and query" the target cannot contain ? or #, because the visitor's path is added after it.</p>}
           </>
         )}
         <div className="row">

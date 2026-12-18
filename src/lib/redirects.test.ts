@@ -95,3 +95,15 @@ describe("hostsFromExpression", () => {
     expect(hostsFromExpression('(http.host eq "A.com" or http.host eq "www.a.com") and x')).toEqual(["a.com", "www.a.com"]);
   });
 });
+
+describe("copyRuleTo targets", () => {
+  it("rewrites the domain in the target too, so a copied www to root rule points at the new domain", () => {
+    const copy = copyRuleTo(buildRule({ kind: "wwwToRoot", status: 301 }, "a.com"), "a.com", "b.net");
+    expect(copy.expression).toBe('(http.host eq "www.b.net")');
+    expect(copy.action_parameters.from_value.target_url).toEqual({ expression: 'concat("https://b.net", http.request.uri.path)' });
+  });
+  it("leaves a different host that only starts with the domain alone", () => {
+    const r = buildRule({ kind: "whole", target: "https://a.com.example/x", status: 301, keepPath: false, includeWww: false }, "a.com");
+    expect(copyRuleTo(r, "a.com", "b.net").action_parameters.from_value.target_url).toEqual({ value: "https://a.com.example/x" });
+  });
+});

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, apiFetch, type Account } from "../../lib/api";
 import type { Credentials } from "../../lib/credentials";
-import { changeKey, listRecords, mergeChanges, planDelete, planEdit, toApiBody, type Change, type DnsRecord, type Skip, type Zone } from "../../lib/dns";
+import { changeKey, listRecords, mergeChanges, planDelete, planEdit, toApiBody, updateBody, type Change, type DnsRecord, type Skip, type Zone } from "../../lib/dns";
 import { listAllDomains, type Domain } from "../../lib/domains";
 import type { Task } from "../../lib/runner";
 import { useEscape } from "../../lib/useEscape";
@@ -100,11 +100,12 @@ export function DnsTab({ accounts, credentials }: Props) {
         id: changeKey(c),
         label: `${c.domain}: ${d.what} ${d.detail}`,
         group: d.action === "Create" ? "Created" : d.action === "Update" ? "Updated" : "Deleted",
+        retry: c.kind === "create" ? "rateLimit" : "all",
         run: () =>
           c.kind === "create"
             ? apiFetch("POST", base, { body: toApiBody(c.record), credentials })
             : c.kind === "update"
-              ? apiFetch("PATCH", `${base}/${c.recordId}`, { body: toApiBody({ type: c.before.type, ...c.patch }), credentials })
+              ? apiFetch("PATCH", `${base}/${c.recordId}`, { body: updateBody(c.before, c.patch), credentials })
               : apiFetch("DELETE", `${base}/${c.record.id}`, { credentials }),
       };
     });

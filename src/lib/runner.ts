@@ -9,18 +9,25 @@ function retryable(err: unknown): boolean {
 }
 
 /** Up to 3 retries, waiting 10 s after a rate limit and 3 s after other temporary errors. */
-export async function withRetry<T>(fn: () => Promise<T>, sleep: Sleep = realSleep): Promise<T> {
+/**
+ * "all" retries rate limits, network errors and 5xx. "rateLimit" retries only 429: for creates, where a
+ * timeout or 5xx may come after Cloudflare already made the change and a repeat would duplicate it.
+ */
+export type RetryMode = "all" | "rateLimit";
+
+export async function withRetry<T>(fn: () => Promise<T>, sleep: Sleep = realSleep, mode: RetryMode = "all"): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await fn();
     } catch (err) {
-      if (!retryable(err) || attempt >= 3) throw err;
+      const ok = mode === "all" ? retryable(err) : err instanceof ApiError && err.status === 429;
+      if (!ok || attempt >= 3) throw err;
       await sleep((err as ApiError).status === 429 ? 10_000 : 3_000);
     }
   }
 }
 
-export type Task<R = unknown> = { id: string; label: string; group?: string; run: () => Promise<R> };
+export type Task<R = unknown> = { id: string; label: string; group?: string; retry?: RetryMode; run: () => Promise<R> };
 export type TaskState<R = unknown> = {
   id: string;
   label: string;
@@ -57,7 +64,7 @@ export function createRunner<R>(tasks: Task<R>[], onChange: (s: RunState<R>) => 
       states[i] = { ...states[i]!, status: "running", error: undefined };
       emit();
       try {
-        const result = await withRetry(tasks[i]!.run, sleep);
+        const result = await withRetry(tasks[i]!.run, sleep, tasks[i]!.retry);
         states[i] = { ...states[i]!, status: "done", result };
       } catch (err) {
         states[i] = { ...states[i]!, status: "failed", error: err instanceof ApiError ? err.cloudflareMessage : String(err) };

@@ -9,7 +9,7 @@ export type Stage = (changes: Change[], skipped?: Skip[]) => void;
 type Base = { zones: Zone[]; records: DnsRecord[]; onStage: Stage; onClose: () => void };
 
 const TTLS: [number, string][] = [[1, "Auto"], [60, "1 min"], [300, "5 min"], [1800, "30 min"], [3600, "1 hour"], [14400, "4 hours"], [86400, "1 day"]];
-const blank = (): RecordInput => ({ type: "A", name: "@", content: "", ttl: 1, proxied: false });
+const blank = (): RecordInput => ({ type: "A", name: "@", content: "", ttl: 1, proxied: true });
 
 function Panel({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   return (
@@ -110,7 +110,7 @@ export function QuickChangePanel({ zones, records, onStage, onClose }: Base) {
       </div>
       {action === "add" && <RecordFields value={rec} onChange={(r) => setRec(withPriority(r))} />}
       {action === "add" && (
-        <label className="row check"><input type="checkbox" checked={useMatch} onChange={(e) => setUseMatch(e.target.checked)} /> Only where a record matches (and replace it)</label>
+        <label className="row check"><input type="checkbox" checked={useMatch} onChange={(e) => setUseMatch(e.target.checked)} /> Only where a record of the same type matches (and replace it)</label>
       )}
       {(action === "delete" || useMatch) && (
         <div className="row">

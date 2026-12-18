@@ -82,6 +82,12 @@ export function planAdd(
         continue;
       }
       const conflicts = i.type === "CNAME" ? onName.filter((r) => r.type !== "CNAME") : onName.filter((r) => r.type === "CNAME");
+      // Only address records are ever removed to make room for a CNAME: never mail, TXT, NS, SRV or CAA.
+      const kept = conflicts.filter((r) => !["A", "AAAA", "CNAME"].includes(r.type));
+      if (kept.length) {
+        skipped.push({ domain: d.name, label: label(i), reason: `a CNAME cannot share its name with ${[...new Set(kept.map((r) => r.type))].join(", ")} records; remove them first if you mean it` });
+        continue;
+      }
       if (conflicts.length) {
         if (policy !== "replace") {
           skipped.push({ domain: d.name, label: label(i), reason: `conflict: a CNAME cannot share its name with other records (${conflicts.map((r) => r.type).join(", ")})` });
@@ -114,7 +120,11 @@ function glob(pattern: string): (v: string) => boolean {
   return (v) => re.test(v.toLowerCase());
 }
 
-/** Quick change with "only where a record matches": Add replaces the matches, Delete removes them. */
+/**
+ * Quick change with "only where a record matches": Delete removes the matches. Add replaces matching
+ * records of the new record's own type, one per name (extra same-type matches on that name are
+ * deleted); records are never renamed or changed to another type.
+ */
 export function planMatching(
   action: "add" | "delete",
   match: { type: string; name: string; content: string },
@@ -131,12 +141,17 @@ export function planMatching(
     );
     if (action === "delete") {
       for (const r of hits) out.push({ kind: "delete", zoneId: d.id, domain: d.name, record: r });
-    } else if (record && hits.length) {
-      const i = finish({ ...record, name: fqdn(record.name, d.name) });
-      const patch: Partial<RecordInput> = { type: i.type, name: i.name, content: i.content, ttl: i.ttl, proxied: i.proxied };
+    } else if (record) {
+      const i = finish({ ...record, name: d.name });
+      const patch: Partial<RecordInput> = { content: i.content, ttl: i.ttl };
+      if (PROXIABLE.has(i.type)) patch.proxied = i.proxied;
       if (i.priority !== undefined) patch.priority = i.priority;
-      out.push({ kind: "update", zoneId: d.id, domain: d.name, recordId: hits[0]!.id, before: hits[0]!, patch });
-      for (const r of hits.slice(1)) out.push({ kind: "delete", zoneId: d.id, domain: d.name, record: r });
+      const byName = new Map<string, DnsRecord[]>();
+      for (const r of hits.filter((h) => h.type === i.type)) byName.set(r.name.toLowerCase(), [...(byName.get(r.name.toLowerCase()) ?? []), r]);
+      for (const same of byName.values()) {
+        out.push({ kind: "update", zoneId: d.id, domain: d.name, recordId: same[0]!.id, before: same[0]!, patch });
+        for (const r of same.slice(1)) out.push({ kind: "delete", zoneId: d.id, domain: d.name, record: r });
+      }
     }
   }
   return out;
@@ -207,6 +222,16 @@ export function toApiBody(i: Partial<RecordInput>): Record<string, unknown> {
   if (i.proxied !== undefined && (i.type === undefined || PROXIABLE.has(i.type))) out.proxied = i.proxied;
   if (i.priority !== undefined && i.type !== "SRV") out.priority = i.priority;
   return out;
+}
+
+/** The body for updating `before` with `patch`. SRV fields travel together, so its unchanged parts come from the record. */
+export function updateBody(before: DnsRecord, patch: Partial<RecordInput>): Record<string, unknown> {
+  const { type: _t, name: _n, ...p } = patch;
+  if (before.type === "SRV" && (p.content !== undefined || p.priority !== undefined)) {
+    const priority = p.priority ?? (typeof before.priority === "number" ? before.priority : Number(before.priority) || 0);
+    return toApiBody({ ...p, type: "SRV", content: p.content ?? before.content, priority });
+  }
+  return toApiBody({ ...p, type: before.type });
 }
 
 type ApiRecord = { id: string; type: string; name: string; content?: string; ttl?: number; priority?: number; proxied?: boolean; proxiable?: boolean };

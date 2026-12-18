@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_POLICY, fqdn, guessMapping, mergeChanges, parseCsv, planAdd, planDelete, planEdit, planFindReplace,
-  planMatching, planQuickTxt, toApiBody, type DnsRecord,
+  planMatching, planQuickTxt, toApiBody, updateBody, type DnsRecord,
 } from "./dns";
 
 const D1 = { id: "z1", name: "a.com" };
@@ -85,7 +85,7 @@ describe("planMatching (quick change with a condition)", () => {
   it("with Add, replaces the matching record only on domains where it exists", () => {
     const old = rec(D1, "A", "a.com", "192.0.2.1");
     const r = planMatching("add", { type: "A", name: "@", content: "*" }, input("A", "@", "198.51.100.1"), [D1, D2], [old]);
-    expect(r).toEqual([{ kind: "update", zoneId: "z1", domain: "a.com", recordId: old.id, before: old, patch: { type: "A", name: "a.com", content: "198.51.100.1", ttl: 1, proxied: false } }]);
+    expect(r).toEqual([{ kind: "update", zoneId: "z1", domain: "a.com", recordId: old.id, before: old, patch: { content: "198.51.100.1", ttl: 1, proxied: false } }]);
   });
 });
 
@@ -149,5 +149,46 @@ describe("CSV import helpers", () => {
     expect(guessMapping(["Domain", "Record Type", "Host", "Value", "TTL", "Priority", "Proxy"])).toEqual({
       domain: 0, type: 1, name: 2, content: 3, ttl: 4, priority: 5, proxied: 6,
     });
+  });
+});
+
+describe("review fixes", () => {
+  const opts = { atInName: true, atInContent: false, policy: DEFAULT_POLICY };
+
+  it("replacing with a CNAME never deletes MX, TXT or other records; it skips the domain instead", () => {
+    const records = [rec(D1, "A", "a.com", "192.0.2.1"), rec(D1, "MX", "a.com", "mx.a.com", { priority: 10 }), rec(D1, "TXT", "a.com", "v=spf1 -all")];
+    const r = planAdd([{ type: "CNAME", name: "@", content: "host.example", ttl: 1, proxied: true }], [D1], records, opts);
+    expect(r.changes).toEqual([]);
+    expect(r.skipped[0]!.reason).toMatch(/MX, TXT/);
+  });
+
+  it("replacing with a CNAME still removes A/AAAA records when nothing else shares the name", () => {
+    const records = [rec(D1, "A", "www.a.com", "192.0.2.1"), rec(D1, "AAAA", "www.a.com", "2001:db8::1")];
+    const r = planAdd([{ type: "CNAME", name: "www", content: "a.com", ttl: 1, proxied: true }], [D1], records, opts);
+    expect(r.changes.map((c) => c.kind)).toEqual(["delete", "delete", "create"]);
+  });
+
+  it("replace-where-matching only touches records of the new record's type, never renames, and keeps one per name", () => {
+    const records = [
+      rec(D1, "AAAA", "www.a.com", "2001:db8::1"), rec(D1, "A", "www.a.com", "192.0.2.1"), rec(D1, "A", "www.a.com", "192.0.2.2"), rec(D1, "A", "shop.a.com", "192.0.2.1"),
+    ];
+    const c = planMatching("add", { type: "*", name: "*", content: "*" }, { type: "A", name: "@", content: "203.0.113.9", ttl: 1, proxied: true }, [D1], records);
+    expect(c.map((x) => (x.kind === "update" ? `update ${x.before.name} ${x.before.content} ${JSON.stringify(x.patch)}` : `${x.kind} ${x.kind === "delete" ? x.record.content : ""}`))).toEqual([
+      'update www.a.com 192.0.2.1 {"content":"203.0.113.9","ttl":1,"proxied":true}',
+      "delete 192.0.2.2",
+      'update shop.a.com 192.0.2.1 {"content":"203.0.113.9","ttl":1,"proxied":true}',
+    ]);
+  });
+
+  it("an SRV update keeps the record's priority and sends all SRV fields", () => {
+    const srv = rec(D1, "SRV", "_sip._tcp.a.com", "5 5060 sip.a.com", { priority: 20 });
+    expect(updateBody(srv, { content: "5 5061 sip.a.com" })).toEqual({ type: "SRV", data: { priority: 20, weight: 5, port: 5061, target: "sip.a.com" } });
+    expect(updateBody(srv, { priority: 30 })).toEqual({ type: "SRV", data: { priority: 30, weight: 5, port: 5060, target: "sip.a.com" } });
+    expect(updateBody(srv, { ttl: 300 })).toEqual({ type: "SRV", ttl: 300 });
+  });
+
+  it("other updates send only what changed, with the record's own type", () => {
+    const a = rec(D1, "A", "a.com", "192.0.2.1");
+    expect(updateBody(a, { content: "192.0.2.5" })).toEqual({ type: "A", content: "192.0.2.5" });
   });
 });

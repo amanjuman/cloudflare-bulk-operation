@@ -59,7 +59,7 @@ describe("DnsTab", () => {
     expect(writes).toEqual([]);
 
     await user.click(screen.getByRole("button", { name: "Preview and apply" }));
-    expect(within(screen.getByRole("table", { name: "Preview update" })).getAllByText("content: 192.0.2.1 → 203.0.113.7")).toHaveLength(2);
+    expect(within(screen.getByRole("table", { name: "Preview update" })).getAllByText("content: 192.0.2.1 → 203.0.113.7; proxied: false → true")).toHaveLength(2);
     expect(within(screen.getByRole("table", { name: "Preview create" })).getByText("TXT b.net")).toBeInTheDocument();
     expect(within(screen.getByRole("table", { name: "Preview skipped" })).getByText("skip, already exists")).toBeInTheDocument();
     expect(writes).toEqual([]);
@@ -67,8 +67,8 @@ describe("DnsTab", () => {
     await user.click(screen.getByRole("button", { name: "Apply 3 changes" }));
     expect(await screen.findByText(/Finished: 3 of 3 · 3 done · 0 failed/)).toBeInTheDocument();
     expect(writes).toEqual([
-      `PATCH /api/zones/${Z1}/dns_records/r1 {"type":"A","content":"203.0.113.7","ttl":1,"proxied":false}`,
-      `PATCH /api/zones/${Z2}/dns_records/r3 {"type":"A","content":"203.0.113.7","ttl":1,"proxied":false}`,
+      `PATCH /api/zones/${Z1}/dns_records/r1 {"type":"A","content":"203.0.113.7","ttl":1,"proxied":true}`,
+      `PATCH /api/zones/${Z2}/dns_records/r3 {"type":"A","content":"203.0.113.7","ttl":1,"proxied":true}`,
       `POST /api/zones/${Z2}/dns_records {"type":"TXT","name":"b.net","content":"hello","ttl":1}`,
     ]);
     expect(screen.getByText("Updated: 2 · Created: 1")).toBeInTheDocument();
@@ -145,6 +145,15 @@ describe("DnsTab", () => {
     expect(await screen.findByText(/1 for domains not in your account/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Stage 1 creates" }));
     expect(screen.getByRole("button", { name: "Pending changes (1)" })).toBeInTheDocument();
+  });
+});
+
+describe("defaults", () => {
+  it("starts new A/AAAA/CNAME rows proxied, like Cloudflare's dashboard, so replacing a record does not turn its proxy off unasked", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    await user.click(screen.getByRole("button", { name: "Add records" }));
+    expect(screen.getByLabelText("Proxied 1")).toBeChecked();
   });
 });
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useEscape } from "../lib/useEscape";
-import { downloadText, toCsv } from "../lib/csv";
+import { downloadText, toCsv, toTsv } from "../lib/csv";
 import { countConditions, emptyGroup, evaluate, type Group, type Kind } from "../lib/filter";
 import { matchesSearch, sortRows, type SortDir } from "../lib/table";
 import { copyText, type useFlash } from "../lib/useFlash";
@@ -184,7 +184,7 @@ export function DataTable<T>(p: Props<T>) {
         <button className="btn" onClick={() => setColsOpen((o) => !o)}>Columns</button>
         {p.selectFromListKey && <button className="btn" onClick={() => setListOpen((o) => !o)}>Select from list</button>}
         <button className={`btn${feedback.done("tcopy") ? " done" : ""}`} disabled={targets.length === 0} onClick={async () =>
-          (await copyText([header, ...exportRows()].map((r) => r.join("\t")).join("\n")))
+          (await copyText(toTsv([header, ...exportRows()])))
             ? feedback.show("tcopy", `Copied ${plural(targets.length)}.`)
             : feedback.show("tcopy", "Could not copy: your browser blocked the clipboard.", false)}>
           {feedback.done("tcopy") ? "✓ Copied" : "Copy"}

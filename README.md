@@ -7,8 +7,44 @@ Redirect Rules.
 **Not made by or affiliated with Cloudflare.** It is an open-source tool that
 uses Cloudflare's public API with credentials you provide.
 
-Status: early development. Milestone 1 (connect, app shell, Activity log) is
-done; domains, DNS and redirects follow.
+## What it does
+
+- **Domains:** list every domain across all your accounts with status,
+  nameservers, plan and account; search, filter, sort, group; copy
+  nameservers; export CSV or Excel. Add domains in bulk (paste a list) and
+  get their nameservers, optionally importing existing DNS records. Pause,
+  unpause, development mode on/off, and remove (with a typed confirmation).
+- **DNS:** pick domains, load their records, then add records to all of them
+  at once, quick add/delete by pattern, quick TXT, find and replace, edit or
+  delete selected records, edit a cell by double-clicking, or import a CSV.
+  Everything is staged first: review it under Pending changes, see the
+  preview, then apply with progress, pause/stop and retry of failures.
+- **Redirects** (Cloudflare Redirect Rules, not Page Rules): whole domain to
+  a URL (keeping the path), www → root, root → www, or custom conditions.
+  Choose what happens when a domain already has the same redirect. Missing
+  DNS records can get a proxied placeholder; unproxied ones are flagged.
+  List, delete and copy existing rules to other domains.
+
+Nothing is sent to Cloudflare until you have seen a preview and confirmed.
+
+## The token it needs
+
+Create a token on Cloudflare's [API tokens page](https://dash.cloudflare.com/profile/api-tokens),
+or use the "Create a user token" / "Create an account token" buttons on the
+app's connect page, which open Cloudflare's form already filled in.
+
+| Permission | Level | Used for |
+| --- | --- | --- |
+| Account → Account Settings | Read | listing your accounts |
+| Zone → Zone | Edit | listing, adding, removing, pausing domains |
+| Zone → DNS | Edit | DNS records and the DNS import when adding domains |
+| Zone → Single Redirect | Edit | redirects |
+| Zone → Zone Settings | Edit | development mode |
+
+A **user token** (from your profile) can cover several accounts at once; an
+**account token** covers one account. After connecting, the app checks each
+permission with read-only calls and tells you what is missing, with a link
+to edit that token.
 
 ## How your credentials are handled
 
@@ -35,6 +71,10 @@ npm install
 npx wrangler login
 npm run deploy
 ```
+
+Or, without `wrangler login`, set `CLOUDFLARE_API_TOKEN` (a token with
+"Workers Scripts: Edit") and `CLOUDFLARE_ACCOUNT_ID` in the environment
+before `npm run deploy`.
 
 Wrangler prints the address of your copy. Nothing else needs configuring.
 

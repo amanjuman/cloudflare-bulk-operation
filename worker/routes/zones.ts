@@ -154,7 +154,8 @@ function cleanRule(b: Record<string, unknown> | null): Record<string, unknown> |
   const t = from.target_url as Record<string, unknown> | undefined;
   let target: Record<string, string>;
   if (typeof t?.value === "string" && /^https?:\/\/[^\s]{1,4000}$/i.test(t.value)) target = { value: t.value };
-  else if (typeof t?.expression === "string" && t.expression.length > 0 && t.expression.length <= 4096) target = { expression: t.expression };
+  // The only dynamic target the app builds: an http(s) base followed by the request path.
+  else if (typeof t?.expression === "string" && t.expression.length <= 4096 && /^concat\("https?:\/\/(?:[^"\\\s]|\\.)+", http\.request\.uri\.path\)$/i.test(t.expression)) target = { expression: t.expression };
   else return "Target must be an http(s) URL or an expression";
   const fromValue: Record<string, unknown> = { status_code: from.status_code, target_url: target };
   if (from.preserve_query_string !== undefined) {
