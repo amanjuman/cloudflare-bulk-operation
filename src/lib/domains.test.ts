@@ -45,6 +45,9 @@ describe("listAllDomains", () => {
       accountId: A1.id,
       account: "Main",
       added: "2026-03-06",
+      paused: false,
+      devMode: "off",
+      modified: "",
     });
     expect(rows[51]).toMatchObject({ name: "d99.com", status: "pending", account: "Client", nameservers: ["a.ns", "b.ns", "c.ns"] });
   });

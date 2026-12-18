@@ -1,42 +1,54 @@
-import { useEffect, useMemo, useState } from "react";
-import { ApiError, type Account } from "../lib/api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ApiError, apiFetch, type Account } from "../lib/api";
 import type { Credentials } from "../lib/credentials";
-import { downloadText, toCsv } from "../lib/csv";
 import { listAllDomains, statusGroup, type Domain, type StatusGroup } from "../lib/domains";
-import { matchesSearch, sortRows, type SortDir } from "../lib/table";
 import { copyText, useFlash } from "../lib/useFlash";
+import { useRunner } from "../lib/useRunner";
 import { AddDomains } from "./AddDomains";
-import { FlashMessage } from "./FlashMessage";
+import { DataTable, type Column } from "./DataTable";
 import { RemoveDomains } from "./RemoveDomains";
+import { RunView } from "./RunView";
 
 type Props = { accounts: Account[]; credentials: Credentials };
-type SortKey = "name" | "status" | "plan" | "ns1" | "ns2" | "account" | "added";
+type Bulk = "pause" | "unpause" | "devOn" | "devOff";
 
-const COLUMNS: [SortKey, string][] = [
-  ["name", "Domain"],
-  ["status", "Status"],
-  ["plan", "Plan"],
-  ["ns1", "Nameserver 1"],
-  ["ns2", "Nameserver 2"],
-  ["account", "Account"],
-  ["added", "Added"],
-];
 const PILL: Record<StatusGroup, string> = { active: "ok", pending: "warnp", other: "info" };
-const SEARCH_FIELDS: (keyof Domain)[] = ["name", "status", "plan", "ns1", "ns2", "account"];
+const BULK: Record<Bulk, { label: string; verb: string }> = {
+  pause: { label: "Pause Cloudflare", verb: "Pause" },
+  unpause: { label: "Unpause Cloudflare", verb: "Unpause" },
+  devOn: { label: "Development mode on", verb: "Turn development mode on for" },
+  devOff: { label: "Development mode off", verb: "Turn development mode off for" },
+};
+
+const COLUMNS: Column<Domain>[] = [
+  { key: "name", label: "Domain", kind: "text" },
+  { key: "status", label: "Status", kind: "choice", choices: ["active", "pending", "initializing", "moved", "deleted", "read only"],
+    render: (d) => <span className={`pill ${PILL[statusGroup(d.status)]}`}>{d.status}</span> },
+  { key: "plan", label: "Plan", kind: "text" },
+  { key: "ns1", label: "Nameserver 1", kind: "text", mono: true },
+  { key: "ns2", label: "Nameserver 2", kind: "text", mono: true },
+  { key: "account", label: "Account", kind: "text" },
+  { key: "added", label: "Added", kind: "date" },
+  { key: "paused", label: "Paused", kind: "bool", hidden: true, render: (d) => (d.paused ? "yes" : "no") },
+  { key: "devMode", label: "Development mode", kind: "choice", choices: ["on", "off"], hidden: true },
+  { key: "modified", label: "Modified", kind: "date", hidden: true },
+  { key: "id", label: "Zone ID", kind: "text", hidden: true, mono: true },
+  { key: "accountId", label: "Account ID", kind: "text", hidden: true, mono: true },
+];
 
 export function DomainsTab({ accounts, credentials }: Props) {
   const [load, setLoad] = useState(0);
   const [rows, setRows] = useState<Domain[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | StatusGroup>("all");
-  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "name", dir: "asc" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const { flash, show: confirm, done } = useFlash();
+  const [shown, setShown] = useState<Domain[]>([]);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Domain[] | null>(null);
+  const [bulk, setBulk] = useState<{ action: Bulk; domains: Domain[] } | null>(null);
+  const feedback = useFlash();
+  const run = useRunner();
   const existing = useMemo(() => new Set((rows ?? []).map((d) => d.name)), [rows]);
-  const plural = (n: number) => `${n} domain${n === 1 ? "" : "s"}`;
 
   useEffect(() => {
     let live = true;
@@ -55,164 +67,125 @@ export function DomainsTab({ accounts, credentials }: Props) {
     };
   }, [accounts, credentials, load]);
 
-  const shown = useMemo(() => {
-    const filtered = (rows ?? []).filter(
-      (d) => (status === "all" || statusGroup(d.status) === status) && matchesSearch(d, query, SEARCH_FIELDS),
-    );
-    return sortRows(filtered, sort.key, sort.dir);
-  }, [rows, query, status, sort]);
-
+  const statusFilter = useCallback((d: Domain) => status === "all" || statusGroup(d.status) === status, [status]);
   const counts = useMemo(() => {
     const c = { active: 0, pending: 0, other: 0 };
     for (const d of rows ?? []) c[statusGroup(d.status)]++;
     return c;
   }, [rows]);
 
-  const allShownSelected = shown.length > 0 && shown.every((d) => selected.has(d.id));
   const targets = selected.size > 0 ? shown.filter((d) => selected.has(d.id)) : shown;
+  const plural = (n: number) => `${n} domain${n === 1 ? "" : "s"}`;
+  const reload = () => setLoad((n) => n + 1);
 
-  function toggle(id: string) {
-    setSelected((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
-  }
-  function toggleAllShown() {
-    setSelected((s) => {
-      const n = new Set(s);
-      for (const d of shown) {
-        if (allShownSelected) n.delete(d.id);
-        else n.add(d.id);
-      }
-      return n;
-    });
-  }
-  function sortBy(key: SortKey) {
-    setSort((s) => ({ key, dir: s.key === key && s.dir === "asc" ? "desc" : "asc" }));
-  }
   async function copyNameservers() {
     const text = targets.map((d) => [d.name, ...d.nameservers].join("\t")).join("\n");
-    if (await copyText(text)) confirm("copy", `Copied nameservers for ${plural(targets.length)}.`);
-    else confirm("copy", "Could not copy: your browser blocked the clipboard.", false);
+    if (await copyText(text)) feedback.show("copy", `Copied nameservers for ${plural(targets.length)}.`);
+    else feedback.show("copy", "Could not copy: your browser blocked the clipboard.", false);
   }
-  function exportCsv() {
-    downloadText(
-      `cfbm-domains-${new Date().toISOString().slice(0, 10)}.csv`,
-      toCsv(
-        ["domain", "status", "plan", "nameserver 1", "nameserver 2", "account", "added"],
-        targets.map((d) => [d.name, d.status, d.plan, d.ns1, d.ns2, d.account, d.added]),
-      ),
+
+  function startBulk(action: Bulk, domains: Domain[]) {
+    void run.start(
+      domains.map((d) => ({
+        id: d.id,
+        label: d.name,
+        group: BULK[action].label,
+        run: () =>
+          action === "pause" || action === "unpause"
+            ? apiFetch("PATCH", `/api/zones/${d.id}`, { body: { paused: action === "pause" }, credentials })
+            : apiFetch("PATCH", `/api/zones/${d.id}/settings/development_mode`, { body: { value: action === "devOn" ? "on" : "off" }, credentials }),
+      })),
     );
-    confirm("csv", `Downloaded a CSV of ${plural(targets.length)}.`);
+  }
+
+  if (removing) {
+    return <RemoveDomains domains={removing} credentials={credentials} onClose={() => { setRemoving(null); setSelected(new Set()); reload(); }} />;
+  }
+  if (adding) {
+    return <AddDomains accounts={accounts} credentials={credentials} existing={existing} onClose={() => { setAdding(false); reload(); }} />;
+  }
+  if (bulk) {
+    return (
+      <main>
+        <h1>{BULK[bulk.action].label}</h1>
+        {run.state ? (
+          <RunView state={run.state} controls={run.controls} closeLabel="Back to domains" onClose={() => { run.clear(); setBulk(null); reload(); }} />
+        ) : (
+          <div className="panel">
+            <p>{BULK[bulk.action].verb} these {plural(bulk.domains.length)}:</p>
+            <p className="m wrap">{bulk.domains.map((d) => d.name).join(", ")}</p>
+            <div className="row actions">
+              <button className="btn primary" onClick={() => startBulk(bulk.action, bulk.domains)}>Confirm: {BULK[bulk.action].label} ({bulk.domains.length})</button>
+              <button className="btn link" onClick={() => setBulk(null)}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </main>
+    );
   }
 
   const total = rows?.length ?? 0;
-  if (removing) {
-    return (
-      <RemoveDomains
-        domains={removing}
-        credentials={credentials}
-        onClose={() => {
-          setRemoving(null);
-          setSelected(new Set());
-          setLoad((n) => n + 1);
-        }}
-      />
-    );
-  }
-  if (adding) {
-    return (
-      <AddDomains
-        accounts={accounts}
-        credentials={credentials}
-        existing={existing}
-        onClose={() => {
-          setAdding(false);
-          setLoad((n) => n + 1);
-        }}
-      />
-    );
-  }
+  const loading = rows === null && !error;
   return (
     <main>
-      <div className="row toolbar">
-        <input type="text" className="grow" placeholder="Search domains" aria-label="Search domains" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
-          <option value="all">All statuses</option>
-          <option value="active">Active</option>
-          <option value="pending">Pending</option>
-          <option value="other">Other</option>
-        </select>
-        <button className="btn" onClick={() => setLoad((n) => n + 1)} disabled={rows === null && !error}>Refresh</button>
-        <button className={`btn w-copy${done("copy") ? " done" : ""}`} onClick={copyNameservers} disabled={targets.length === 0}>
-          {done("copy") ? "✓ Copied" : "Copy nameservers"}
-        </button>
-        <button className={`btn w-csv${done("csv") ? " done" : ""}`} onClick={exportCsv} disabled={targets.length === 0}>
-          {done("csv") ? "✓ Downloaded" : "Export CSV"}
-        </button>
-        {selected.size > 0 && (
-          <button className="btn danger" onClick={() => setRemoving((rows ?? []).filter((d) => selected.has(d.id)))}>
-            Remove selected ({selected.size})
-          </button>
-        )}
-        <button className="btn primary" onClick={() => setAdding(true)} disabled={rows === null && !error}>Add domains</button>
-      </div>
-      <FlashMessage flash={flash} />
-
       {error ? (
-        <div className="alert" role="alert">
-          <strong>Could not load domains.</strong>
-          <div className="m">{error}</div>
-        </div>
-      ) : rows === null ? (
+        <>
+          <div className="row toolbar"><button className="btn" onClick={reload}>Refresh</button></div>
+          <div className="alert" role="alert"><strong>Could not load domains.</strong><div className="m">{error}</div></div>
+        </>
+      ) : loading ? (
         <p className="sub" role="status">Loading domains…</p>
       ) : total === 0 ? (
-        <div className="panel empty">No domains in {accounts.length === 1 ? accounts[0]!.name : "these accounts"} yet.</div>
-      ) : (
         <>
-          <div className="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>
-                    <input type="checkbox" aria-label="Select all shown" checked={allShownSelected} onChange={toggleAllShown} />
-                  </th>
-                  {COLUMNS.map(([key, label]) => (
-                    <th key={key} aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
-                      <button className="sort" onClick={() => sortBy(key)}>
-                        {label}
-                        {sort.key === key ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((d) => (
-                  <tr key={d.id}>
-                    <td>
-                      <input type="checkbox" aria-label={`Select ${d.name}`} checked={selected.has(d.id)} onChange={() => toggle(d.id)} />
-                    </td>
-                    <td>{d.name}</td>
-                    <td><span className={`pill ${PILL[statusGroup(d.status)]}`}>{d.status}</span></td>
-                    <td>{d.plan}</td>
-                    <td className="m">{d.ns1}</td>
-                    <td className="m">{d.ns2}</td>
-                    <td>{d.account}</td>
-                    <td>{d.added}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="row toolbar">
+            <button className="btn" onClick={reload}>Refresh</button>
+            <button className="btn primary" onClick={() => setAdding(true)}>Add domains</button>
           </div>
-          <p className="note" role="status">
-            {total} domains · {counts.active} active · {counts.pending} pending · {counts.other} other
-            {shown.length !== total && ` · Showing ${shown.length} of ${total}`}
-            {selected.size > 0 && ` · ${selected.size} selected`}
-          </p>
+          <div className="panel empty">No domains in {accounts.length === 1 ? accounts[0]!.name : "these accounts"} yet.</div>
         </>
+      ) : (
+        <DataTable
+          rows={rows!}
+          columns={COLUMNS}
+          rowId={(d) => d.id}
+          selected={selected}
+          onSelected={setSelected}
+          noun="domain"
+          searchPlaceholder="Search domains"
+          exportName="domains"
+          feedback={feedback}
+          selectFromListKey="name"
+          onShownChange={setShown}
+          extraFilter={statusFilter}
+          slashFocus
+          filters={
+            <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="pending">Pending</option>
+              <option value="other">Other</option>
+            </select>
+          }
+          actions={
+            <>
+              <button className="btn" onClick={reload}>Refresh</button>
+              <button className={`btn w-copy${feedback.done("copy") ? " done" : ""}`} onClick={copyNameservers} disabled={targets.length === 0}>
+                {feedback.done("copy") ? "✓ Copied" : "Copy nameservers"}
+              </button>
+              {selected.size > 0 && (
+                <>
+                  <select aria-label="With selected" value="" onChange={(e) => e.target.value && setBulk({ action: e.target.value as Bulk, domains: rows!.filter((d) => selected.has(d.id)) })}>
+                    <option value="">With selected…</option>
+                    {(Object.keys(BULK) as Bulk[]).map((k) => <option key={k} value={k}>{BULK[k].label}</option>)}
+                  </select>
+                  <button className="btn danger" onClick={() => setRemoving(rows!.filter((d) => selected.has(d.id)))}>Remove selected ({selected.size})</button>
+                </>
+              )}
+              <button className="btn primary" onClick={() => setAdding(true)}>Add domains</button>
+            </>
+          }
+          summary={`${total} domains · ${counts.active} active · ${counts.pending} pending · ${counts.other} other`}
+        />
       )}
     </main>
   );

@@ -12,6 +12,9 @@ export type Domain = {
   accountId: string;
   account: string;
   added: string;
+  paused: boolean;
+  devMode: "on" | "off";
+  modified: string;
 };
 
 type Zone = {
@@ -22,6 +25,9 @@ type Zone = {
   name_servers?: string[];
   account?: { id?: string; name?: string };
   created_on?: string;
+  modified_on?: string;
+  paused?: boolean;
+  development_mode?: number;
 };
 
 function toDomain(z: Zone, fallback: Account): Domain {
@@ -37,6 +43,9 @@ function toDomain(z: Zone, fallback: Account): Domain {
     accountId: z.account?.id ?? fallback.id,
     account: z.account?.name ?? fallback.name,
     added: z.created_on?.slice(0, 10) ?? "",
+    paused: z.paused ?? false,
+    devMode: (z.development_mode ?? 0) > 0 ? "on" : "off",
+    modified: z.modified_on?.slice(0, 10) ?? "",
   };
 }
 

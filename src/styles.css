@@ -97,3 +97,15 @@ th button.sort { border: 0; background: none; padding: 0; font: inherit; color: 
 @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } }
 textarea.full { resize: vertical; }
 select.full { margin-bottom: 4px; }
+.btn.on { border-color: var(--accent); color: var(--accent); }
+.filtereditor { display: flex; flex-direction: column; gap: 8px; }
+.fgroup { display: flex; flex-direction: column; gap: 6px; }
+.fgroup.nested { border-left: 2px solid var(--accent-soft); padding-left: 12px; margin-left: 6px; }
+.fcond textarea { min-width: 200px; }
+.tablewrap.virtual { max-height: 70vh; overflow: auto; }
+tr.grouprow td { background: var(--bg); font-weight: 600; }
+tr.filterrow input { width: 100%; min-width: 60px; padding: 2px 6px; }
+.warntext { color: var(--warn); }
+td.edited { background: var(--warn-soft); }
+tr.staged-delete td { text-decoration: line-through; color: var(--muted); }
+.runview progress { flex: 1; min-width: 160px; }

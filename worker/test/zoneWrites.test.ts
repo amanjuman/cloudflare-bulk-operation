@@ -120,3 +120,27 @@ describe("DELETE /api/zones/:zone (remove a domain)", () => {
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+describe("pause and development mode", () => {
+  it("pauses or unpauses with a body built by the Worker", async () => {
+    const f = stubFetch();
+    expect((await send("PATCH", `/api/zones/${ZONE}`, { paused: true, name: "evil.com" })).status).toBe(200);
+    expect(sent(f)).toEqual({ url: `${CF}/zones/${ZONE}`, method: "PATCH", body: { paused: true } });
+  });
+
+  it("turns development mode on or off", async () => {
+    const f = stubFetch();
+    expect((await send("PATCH", `/api/zones/${ZONE}/settings/development_mode`, { value: "on" })).status).toBe(200);
+    expect(sent(f)).toEqual({ url: `${CF}/zones/${ZONE}/settings/development_mode`, method: "PATCH", body: { value: "on" } });
+  });
+
+  it.each([
+    ["PATCH", `/api/zones/${ZONE}`, { paused: "yes" }],
+    ["PATCH", `/api/zones/${ZONE}`, {}],
+    ["PATCH", `/api/zones/${ZONE}/settings/development_mode`, { value: "maybe" }],
+  ])("rejects %s %s %j", async (method, path, body) => {
+    const f = stubFetch();
+    expect((await send(method, path, body)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+});

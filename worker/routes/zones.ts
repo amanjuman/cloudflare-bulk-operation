@@ -67,6 +67,18 @@ zones.post("/zones", requireCredentials(), async (c) => {
 
 zone.delete("/", (c) => cfFetch(c.get("creds"), "DELETE", `/zones/${c.get("zone")}`));
 
+zone.patch("/", async (c) => {
+  const body = await readJson(c);
+  if (typeof body?.paused !== "boolean") return errorResponse(400, "invalid_body", "Send paused: true or false");
+  return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}`, { body: { paused: body.paused } });
+});
+
+zone.patch("/settings/development_mode", async (c) => {
+  const body = await readJson(c);
+  if (body?.value !== "on" && body?.value !== "off") return errorResponse(400, "invalid_body", 'Send value: "on" or "off"');
+  return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}/settings/development_mode`, { body: { value: body.value } });
+});
+
 zone.post("/dns_scan", (c) => cfFetch(c.get("creds"), "POST", `/zones/${c.get("zone")}/dns_records/scan/trigger`));
 
 zone.get("/dns_scan", (c) => {

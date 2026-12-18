@@ -6,7 +6,7 @@ import type { Domain } from "../lib/domains";
 
 const creds = { kind: "token" as const, token: "tok" };
 const d = (name: string, id: string): Domain => ({
-  id, name, status: "active", plan: "Free", ns1: "", ns2: "", nameservers: [], accountId: "a", account: "Main", added: "",
+  id, name, status: "active", plan: "Free", ns1: "", ns2: "", nameservers: [], accountId: "a", account: "Main", added: "", paused: false, devMode: "off", modified: "",
 });
 const DOMAINS = [d("one.com", "z1"), d("two.com", "z2")];
 

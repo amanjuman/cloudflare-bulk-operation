@@ -154,6 +154,22 @@ describe("DomainsTab", () => {
     expect(screen.getByRole("button", { name: "Remove 1 domain" })).toBeDisabled();
   });
 
+  it("pauses selected domains after a confirmation, with progress", async () => {
+    const f = stub();
+    const user = userEvent.setup();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.click(screen.getByRole("checkbox", { name: "Select alpha.com" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "With selected" }), "pause");
+    expect(screen.getByText("alpha.com")).toBeInTheDocument();
+    const before = f.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Confirm: Pause Cloudflare (1)" }));
+    expect(await screen.findByText(/Finished: 1 of 1/)).toBeInTheDocument();
+    const [path, init] = f.mock.calls[before]! as unknown as [string, RequestInit];
+    expect(path).toBe("/api/zones/alpha.com");
+    expect(JSON.parse(String(init.body))).toEqual({ paused: true });
+  });
+
   it("reloads on Refresh", async () => {
     const f = stub();
     const user = userEvent.setup();
