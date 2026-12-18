@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, apiFetch, type Account } from "../../lib/api";
 import type { Credentials } from "../../lib/credentials";
 import { changeKey, loadRecords as loadZoneRecords, mergeChanges, planDelete, planEdit, toApiBody, updateBody, type Change, type DnsRecord, type Skip, type Zone } from "../../lib/dns";
@@ -13,7 +13,10 @@ import { AddRecordsPanel, DmarcPanel, EditSelectedPanel, FindReplacePanel, Impor
 
 type Props = { accounts: Account[]; credentials: Credentials };
 type PanelName = "add" | "quick" | "txt" | "edit" | "find" | "import" | "dmarc";
-type Inline = { record: DnsRecord; key: "name" | "content" | "ttl" | "proxied" | "priority"; value: string };
+type EditKey = "name" | "content" | "ttl" | "proxied" | "priority";
+type RowEdit = { record: DnsRecord; focus: EditKey; name: string; content: string; ttl: string; priority: string; proxied: boolean; error?: string };
+const EDIT_KEYS = new Set<string>(["name", "content", "ttl", "proxied", "priority"]);
+const hasPriority = (r: DnsRecord) => r.type === "MX" || r.type === "SRV";
 
 const PICKER_COLUMNS: Column<Domain>[] = [
   { key: "name", label: "Domain", kind: "text" },
@@ -48,7 +51,7 @@ export function DnsTab({ accounts, credentials }: Props) {
   const [skipped, setSkipped] = useState<Skip[]>([]);
   const [drawer, setDrawer] = useState(false);
   const [view, setView] = useState<"work" | "preview" | "run">("work");
-  const [inline, setInline] = useState<Inline | null>(null);
+  const [editing, setEditing] = useState<RowEdit | null>(null);
   const pickerFeedback = useFlash();
   const feedback = useFlash();
   const run = useRunner();
@@ -117,6 +120,65 @@ export function DnsTab({ accounts, credentials }: Props) {
     setSkipped((s) => [...s, ...skips]);
     feedback.show("stage", `Staged ${changes.length} change${changes.length === 1 ? "" : "s"}${skips.length ? `; ${skips.length} skipped` : ""}. Review them under Pending changes.`, changes.length > 0 || skips.length === 0);
     setPanel(null);
+  }
+
+  /** A record value as the table shows it. */
+  function shownValue(r: DnsRecord, k: string): string {
+    if (k === "ttl") return r.ttl === 1 ? "Auto" : String(r.ttl);
+    if (k === "proxied") return r.proxiable ? (r.proxied ? "Proxied" : "DNS only") : "";
+    return String((r as Record<string, unknown>)[k] ?? "");
+  }
+
+  function startEdit(r: DnsRecord, focus: EditKey) {
+    const c = pendingById.get(r.id);
+    const cur = (c?.kind === "update" ? { ...r, ...c.patch } : r) as DnsRecord;
+    setEditing({ record: r, focus: focus === "proxied" && !r.proxiable ? "content" : focus === "priority" && !hasPriority(r) ? "content" : focus,
+      name: cur.name, content: cur.content, ttl: cur.ttl === 1 ? "Auto" : String(cur.ttl), priority: String(cur.priority ?? ""), proxied: !!cur.proxied });
+  }
+
+  function saveEdit() {
+    if (!editing) return;
+    const r = editing.record;
+    const fail = (error: string) => setEditing({ ...editing, error });
+    const name = editing.name.trim(), content = editing.content.trim(), t = editing.ttl.trim();
+    if (!name || !content) return fail("Name and content can't be empty.");
+    const ttl = t.toLowerCase() === "auto" ? 1 : /^\d+$/.test(t) ? Number(t) : NaN;
+    if (!(ttl === 1 || (ttl >= 30 && ttl <= 86400))) return fail("TTL must be Auto or a number of seconds (30–86400).");
+    const priority = Number(editing.priority);
+    if (hasPriority(r) && !(/^\d+$/.test(editing.priority.trim()) && priority <= 65535)) return fail("Priority must be a number from 0 to 65535.");
+    const patch: Partial<DnsRecord> = {};
+    if (name !== r.name) patch.name = name;
+    if (content !== r.content) patch.content = content;
+    if (ttl !== r.ttl) patch.ttl = ttl;
+    if (hasPriority(r) && priority !== r.priority) patch.priority = priority;
+    if (r.proxiable && editing.proxied !== !!r.proxied) patch.proxied = editing.proxied;
+    const n = Object.keys(patch).length;
+    // Replaces any earlier edit of this record, so changing a value back undoes it.
+    setPending((p) => {
+      const rest = p.filter((c) => changeKey(c) !== `r:${r.id}`);
+      return n ? [...rest, { kind: "update", zoneId: r.zoneId, domain: r.domain, recordId: r.id, before: r, patch } as Change] : rest;
+    });
+    if (n) feedback.show("stage", `Staged the edit of ${r.type} ${r.name}. Review it under Pending changes.`, true);
+    setEditing(null);
+  }
+
+  function editCell(e: RowEdit, k: string) {
+    const r = e.record;
+    const keys = (ev: Pick<KeyboardEvent, "key" | "preventDefault" | "stopPropagation">) => {
+      if (ev.key === "Enter") { ev.preventDefault(); saveEdit(); }
+      if (ev.key === "Escape") { ev.stopPropagation(); setEditing(null); }
+    };
+    const set = (v: Partial<RowEdit>) => setEditing({ ...e, ...v, error: undefined });
+    if (k === "name") return <input aria-label="Name" className="cellinput" autoFocus={e.focus === "name"} value={e.name} onChange={(ev) => set({ name: ev.target.value })} onKeyDown={keys} />;
+    if (k === "content") return <input aria-label="Content" className="cellinput m wide" autoFocus={e.focus === "content"} value={e.content} onChange={(ev) => set({ content: ev.target.value })} onKeyDown={keys} />;
+    if (k === "ttl") return <input aria-label="TTL" className="cellinput narrow" autoFocus={e.focus === "ttl"} value={e.ttl} onChange={(ev) => set({ ttl: ev.target.value })} onKeyDown={keys} />;
+    if (k === "priority" && hasPriority(r)) return <input aria-label="Priority" className="cellinput narrow" autoFocus={e.focus === "priority"} value={e.priority} onChange={(ev) => set({ priority: ev.target.value })} onKeyDown={keys} />;
+    if (k === "proxied" && r.proxiable) return (
+      <select aria-label="Proxied" className="cellinput" autoFocus={e.focus === "proxied"} value={String(e.proxied)} onChange={(ev) => set({ proxied: ev.target.value === "true" })} onKeyDown={keys}>
+        <option value="true">Proxied</option><option value="false">DNS only</option>
+      </select>
+    );
+    return undefined;
   }
 
   function apply() {
@@ -282,37 +344,35 @@ export function DnsTab({ accounts, credentials }: Props) {
             {panel === "edit" && <EditSelectedPanel selected={selectedRecords} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "find" && <FindReplacePanel records={shown} onStage={stage} onSelect={(ids) => setSelected(new Set(ids))} onClose={() => setPanel(null)} />}
             {panel === "import" && <ImportCsvPanel zones={loaded} allZones={(domains ?? []).map(({ id, name }) => ({ id, name }))} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
-            {inline && (
-              <div className="panel row" aria-label="Edit cell">
-                <span>Edit {inline.key} of {inline.record.type} {inline.record.name}:</span>
-                {inline.key === "proxied" ? (
-                  <select aria-label="New value" value={inline.value} onChange={(e) => setInline({ ...inline, value: e.target.value })}>
-                    <option value="true">Proxied</option><option value="false">DNS only</option>
-                  </select>
-                ) : (
-                  <input aria-label="New value" className="grow m" autoFocus value={inline.value} onChange={(e) => setInline({ ...inline, value: e.target.value })}
-                    onKeyDown={(e) => e.key === "Escape" && setInline(null)} />
-                )}
-                <button className="btn primary" onClick={() => {
-                  const v = inline.value.trim();
-                  const patch = inline.key === "ttl" ? { ttl: v.toLowerCase() === "auto" ? 1 : Number(v) } : inline.key === "priority" ? { priority: Number(v) }
-                    : inline.key === "proxied" ? { proxied: v === "true" } : { [inline.key]: v };
-                  stage(inline.key === "name" ? [{ kind: "update", zoneId: inline.record.zoneId, domain: inline.record.domain, recordId: inline.record.id, before: inline.record, patch }] : planEdit([inline.record], patch));
-                  setInline(null);
-                }}>Stage</button>
-                <button className="btn link" onClick={() => setInline(null)}>Cancel</button>
-              </div>
-            )}
             <DataTable rows={recs} columns={RECORD_COLUMNS} rowId={(r) => r.id} selected={selected} onSelected={setSelected} noun="record"
               searchPlaceholder="Search records" exportName="dns-records" feedback={feedback} extraFilter={focusFilter} onShownChange={setShown} slashFocus
               rowLabel={(r) => `${r.domain} ${r.type} ${r.name} ${r.content}`}
               rowClass={(r) => (pendingById.get(r.id)?.kind === "delete" ? "staged-delete" : undefined)}
               cellClass={(r, k) => { const c = pendingById.get(r.id); return c?.kind === "update" && k in c.patch ? "edited" : undefined; }}
+              cellTitle={(r, k) => {
+                const c = pendingById.get(r.id);
+                return c?.kind === "update" && k in c.patch && editing?.record.id !== r.id ? `Was: ${shownValue(r, k)}` : undefined;
+              }}
+              renderCell={(r, k) => {
+                if (editing?.record.id === r.id) return editCell(editing, k);
+                const c = pendingById.get(r.id);
+                return c?.kind === "update" && k in c.patch ? shownValue({ ...r, ...c.patch } as DnsRecord, k) : undefined;
+              }}
+              rowActions={(r) => editing?.record.id === r.id ? (
+                <div className="row nowrap">
+                  <button className="btn primary sm" onClick={saveEdit}>Save</button>
+                  <button className="btn sm" onClick={() => setEditing(null)}>Cancel</button>
+                  {editing.error && <span role="alert" className="warntext">{editing.error}</span>}
+                </div>
+              ) : (
+                <button className="btn icon" aria-label={`Edit ${r.type} ${r.name}`} title="Edit this record"
+                  disabled={pendingById.get(r.id)?.kind === "delete"} onClick={() => startEdit(r, "content")}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                </button>
+              )}
               onCellDoubleClick={(r, k) => {
-                if (k === "name" || k === "content" || k === "ttl" || k === "proxied" || k === "priority") {
-                  if (k === "proxied" && !r.proxiable) return;
-                  setInline({ record: r, key: k, value: k === "ttl" && r.ttl === 1 ? "Auto" : String(r[k]) });
-                }
+                if (editing?.record.id === r.id || pendingById.get(r.id)?.kind === "delete") return;
+                startEdit(r, EDIT_KEYS.has(k) ? (k as EditKey) : "content");
               }} />
           </>
         )}

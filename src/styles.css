@@ -174,3 +174,18 @@ section.panel > .seg { margin: 8px 0; }
 .stephead .num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-strong); font-size: 12px; font-weight: 700; }
 .connect h1 { display: flex; align-items: center; gap: 12px; }
 .connect h1 .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; color: #fff; }
+
+/* In-row record editing */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.btn.sm { min-height: 30px; padding: 0 10px; font-size: 13px; }
+.btn.icon { min-height: 30px; width: 30px; padding: 0; border-color: transparent; background: none; color: var(--muted); }
+.btn.icon:hover:not(:disabled) { color: var(--accent-strong); background: var(--accent-soft); border-color: transparent; }
+td.rowactions { width: 1%; text-align: right; }
+.row.nowrap { flex-wrap: nowrap; }
+input.cellinput, select.cellinput { min-height: 32px; padding: 0 8px; font-size: 13px; width: 100%; min-width: 120px; }
+input.cellinput.wide { min-width: 280px; }
+input.cellinput.narrow { min-width: 0; width: 80px; }
+td.edited { font-weight: 600; }
+td.rowactions, tr > th:last-child:has(.sr-only) { position: sticky; right: 0; background: var(--panel); box-shadow: -8px 0 8px -8px rgb(15 23 42 / .15); }
+tr > th:last-child:has(.sr-only) { background: color-mix(in srgb, var(--bg) 60%, var(--panel)); z-index: 2; }
+tbody tr:hover td.rowactions { background: var(--panel); }

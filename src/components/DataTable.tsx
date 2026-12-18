@@ -43,6 +43,12 @@ type Props<T> = {
   onCellDoubleClick?: (row: T, key: keyof T & string) => void;
   cellClass?: (row: T, key: keyof T & string) => string | undefined;
   rowClass?: (row: T) => string | undefined;
+  /** Replaces a cell's content when it returns something (e.g. an input while the row is being edited). */
+  renderCell?: (row: T, key: keyof T & string) => ReactNode | undefined;
+  /** Adds a last column of per-row buttons. */
+  rowActions?: (row: T) => ReactNode;
+  /** Title (tooltip) for a cell. */
+  cellTitle?: (row: T, key: keyof T & string) => string | undefined;
   /** Accessible name for a row's checkbox; defaults to the first column's value. */
   rowLabel?: (row: T) => string;
   initialSort?: { key: keyof T & string; dir: SortDir };
@@ -257,6 +263,7 @@ export function DataTable<T>(p: Props<T>) {
                   </button>
                 </th>
               ))}
+              {p.rowActions && <th><span className="sr-only">Actions</span></th>}
             </tr>
             {rowFilterOpen && (
               <tr className="filterrow">
@@ -266,6 +273,7 @@ export function DataTable<T>(p: Props<T>) {
                     <input type="text" aria-label={`Filter ${c.label}`} value={rowFilter[c.key] ?? ""} onChange={(e) => setRowFilter((f) => ({ ...f, [c.key]: e.target.value }))} />
                   </th>
                 ))}
+                {p.rowActions && <th />}
               </tr>
             )}
           </thead>
@@ -273,16 +281,18 @@ export function DataTable<T>(p: Props<T>) {
             {start > 0 && <tr style={{ height: start * ROW_PX }} aria-hidden="true" />}
             {items.slice(start, end).map((it) =>
               "group" in it ? (
-                <tr key={`g:${it.group}`} className="grouprow"><td colSpan={visible.length + 1}>{it.group || "(blank)"} ({it.count})</td></tr>
+                <tr key={`g:${it.group}`} className="grouprow"><td colSpan={visible.length + (p.rowActions ? 2 : 1)}>{it.group || "(blank)"} ({it.count})</td></tr>
               ) : (
                 <tr key={rowId(it.row)} className={p.rowClass?.(it.row)}>
                   <td><input type="checkbox" aria-label={`Select ${p.rowLabel ? p.rowLabel(it.row) : String(cell(it.row, columns[0]!.key))}`} checked={selected.has(rowId(it.row))} onChange={() => toggle(rowId(it.row))} /></td>
                   {visible.map((c) => (
                     <td key={c.key} className={[c.mono ? "m" : "", p.cellClass?.(it.row, c.key) ?? ""].join(" ").trim() || undefined}
+                      title={p.cellTitle?.(it.row, c.key)}
                       onDoubleClick={p.onCellDoubleClick ? () => p.onCellDoubleClick!(it.row, c.key) : undefined}>
-                      {c.render ? c.render(it.row) : String(cell(it.row, c.key) ?? "")}
+                      {p.renderCell?.(it.row, c.key) ?? (c.render ? c.render(it.row) : String(cell(it.row, c.key) ?? ""))}
                     </td>
                   ))}
+                  {p.rowActions && <td className="rowactions">{p.rowActions(it.row)}</td>}
                 </tr>
               ),
             )}

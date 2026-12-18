@@ -124,16 +124,49 @@ describe("DnsTab", () => {
     expect(screen.getByText(/2 selected/)).toBeInTheDocument();
   });
 
-  it("edits one cell with a double-click and marks it", async () => {
+  it("edits a record in its own row and shows the new value there", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    const row = screen.getByRole("checkbox", { name: "Select a.com A a.com 192.0.2.1" }).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Edit A a.com" }));
+    const content = within(row).getByLabelText("Content");
+    await user.clear(content);
+    await user.type(content, "192.0.2.50");
+    await user.clear(within(row).getByLabelText("TTL"));
+    await user.type(within(row).getByLabelText("TTL"), "300{Enter}");
+    expect(screen.getByRole("button", { name: "Pending changes (1)" })).toBeInTheDocument();
+    expect(within(row).queryByLabelText("Content")).not.toBeInTheDocument();
+    const cell = within(row).getByText("192.0.2.50").closest("td")!;
+    expect(cell).toHaveClass("edited");
+    expect(cell).toHaveAttribute("title", "Was: 192.0.2.1");
+    expect(within(row).getByText("300").closest("td")).toHaveClass("edited");
+  });
+
+  it("opens the row editor on double-click with that field focused", async () => {
     cloudflare();
     const user = await loadBoth();
     const row = screen.getByRole("checkbox", { name: "Select a.com A a.com 192.0.2.1" }).closest("tr")!;
     await user.dblClick(within(row).getByText("192.0.2.1"));
-    await user.clear(screen.getByLabelText("New value"));
-    await user.type(screen.getByLabelText("New value"), "192.0.2.50");
-    await user.click(screen.getByRole("button", { name: "Stage" }));
-    await waitFor(() => expect(within(row).getByText("192.0.2.1").closest("td")).toHaveClass("edited"));
-    expect(screen.getByRole("button", { name: "Pending changes (1)" })).toBeInTheDocument();
+    expect(within(row).getByLabelText("Content")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(within(row).queryByLabelText("Content")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pending changes (0)" })).toBeInTheDocument();
+  });
+
+  it("stages nothing when the row is saved unchanged, and refuses a bad TTL", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    const row = screen.getByRole("checkbox", { name: "Select a.com A a.com 192.0.2.1" }).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Edit A a.com" }));
+    await user.clear(within(row).getByLabelText("TTL"));
+    await user.type(within(row).getByLabelText("TTL"), "soon");
+    await user.click(within(row).getByRole("button", { name: "Save" }));
+    expect(within(row).getByRole("alert")).toHaveTextContent("TTL must be Auto or a number of seconds");
+    await user.clear(within(row).getByLabelText("TTL"));
+    await user.type(within(row).getByLabelText("TTL"), "Auto");
+    await user.click(within(row).getByRole("button", { name: "Save" }));
+    expect(within(row).queryByLabelText("TTL")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pending changes (0)" })).toBeInTheDocument();
   });
 
   it("imports records from a CSV file, skipping unknown domains", async () => {
