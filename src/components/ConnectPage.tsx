@@ -1,0 +1,100 @@
+import { useState, type FormEvent } from "react";
+import type { Account } from "../lib/api";
+import { checkCredentials, type ConnectError } from "../lib/connect";
+import { credentialsComplete, normalizeCredentials, saveCredentials, type Credentials } from "../lib/credentials";
+import { DEPLOY_OWN_COPY_URL, TOKEN_PAGE_URL, TOKEN_PERMISSIONS } from "../permissions";
+
+export type Connected = { credentials: Credentials; remember: boolean; accounts: Account[] };
+
+type Props = {
+  onConnected: (c: Connected) => void;
+  initialError?: ConnectError | null;
+  initialRemember?: boolean;
+};
+
+export function ConnectPage({ onConnected, initialError = null, initialRemember = false }: Props) {
+  const [mode, setMode] = useState<"token" | "key">("token");
+  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const [key, setKey] = useState("");
+  const [remember, setRemember] = useState(initialRemember);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<ConnectError | null>(initialError);
+
+  const credentials: Credentials = mode === "token" ? { kind: "token", token } : { kind: "key", email, key };
+  const canSubmit = credentialsComplete(credentials) && !checking;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    setChecking(true);
+    setError(null);
+    const creds = normalizeCredentials(credentials);
+    const result = await checkCredentials(creds);
+    setChecking(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    saveCredentials(creds, remember);
+    onConnected({ credentials: creds, remember, accounts: result.accounts });
+  }
+
+  return (
+    <main>
+      <div className="connect">
+        <h1>CF Bulk Manager</h1>
+        <p className="sub">Add domains, edit DNS and set up redirects across many Cloudflare domains at once.</p>
+        <form className="panel" onSubmit={submit}>
+          <div className="seg" role="radiogroup" aria-label="How to connect">
+            <button type="button" role="radio" aria-checked={mode === "token"} className={mode === "token" ? "on" : ""} onClick={() => setMode("token")}>
+              API token (recommended)
+            </button>
+            <button type="button" role="radio" aria-checked={mode === "key"} className={mode === "key" ? "on" : ""} onClick={() => setMode("key")}>
+              E-mail + Global API key
+            </button>
+          </div>
+
+          {mode === "token" ? (
+            <>
+              <label className="f" htmlFor="cf-token">Cloudflare API token</label>
+              <input id="cf-token" className="full m" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
+              <p className="note">
+                Needs: {TOKEN_PERMISSIONS.join(", ")}.{" "}
+                <a href={TOKEN_PAGE_URL} target="_blank" rel="noreferrer noopener">Create a token on Cloudflare</a>
+              </p>
+            </>
+          ) : (
+            <>
+              <label className="f" htmlFor="cf-email">Cloudflare account e-mail</label>
+              <input id="cf-email" className="full" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <label className="f gap" htmlFor="cf-key">Global API key</label>
+              <input id="cf-key" className="full m" type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
+              <p className="note">The Global API key can do anything on your account. A scoped API token is safer.</p>
+            </>
+          )}
+
+          <label className="row check">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember on this device
+          </label>
+
+          {error && (
+            <div className="alert" role="alert">
+              <strong>{error.title}</strong>
+              {error.detail && <div className="m">{error.detail}</div>}
+            </div>
+          )}
+
+          <button className="btn primary full" type="submit" disabled={!canSubmit} aria-busy={checking}>
+            {checking ? "Checking…" : "Connect"}
+          </button>
+        </form>
+        <p className="note">
+          Your credentials stay in this browser and are passed straight to Cloudflare with each request. This site stores
+          nothing and has no accounts. The code is open source; you can{" "}
+          {DEPLOY_OWN_COPY_URL ? <a href={DEPLOY_OWN_COPY_URL} rel="noreferrer">deploy your own copy</a> : "deploy your own copy"}.
+        </p>
+      </div>
+    </main>
+  );
+}
