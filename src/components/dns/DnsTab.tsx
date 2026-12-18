@@ -151,12 +151,12 @@ export function DnsTab({ accounts, credentials }: Props) {
 
   const RECORD_COLUMNS: Column<DnsRecord>[] = [
     { key: "domain", label: "Domain", kind: "text" },
-    { key: "type", label: "Type", kind: "choice", choices: ["A", "AAAA", "CNAME", "TXT", "MX", "NS", "SRV", "CAA"] },
+    { key: "type", label: "Type", kind: "choice", choices: ["A", "AAAA", "CNAME", "TXT", "MX", "NS", "SRV", "CAA"], render: (r) => <span className={`tbadge t-${r.type}`}>{r.type}</span> },
     { key: "name", label: "Name", kind: "text" },
     { key: "content", label: "Content", kind: "text", mono: true },
     { key: "ttl", label: "TTL", kind: "number", render: (r) => (r.ttl === 1 ? "Auto" : String(r.ttl)) },
     { key: "priority", label: "Priority", kind: "number" },
-    { key: "proxied", label: "Proxied", kind: "bool", render: (r) => (r.proxiable ? (r.proxied ? "Proxied" : "DNS only") : "") },
+    { key: "proxied", label: "Proxied", kind: "bool", render: (r) => (r.proxiable ? (r.proxied ? <span className="proxied">● Proxied</span> : "DNS only") : "") },
   ];
 
   // Results stay reachable until the next run.
@@ -206,8 +206,11 @@ export function DnsTab({ accounts, credentials }: Props) {
 
   return (
     <main>
-      <div className="row">
-        <h1 className="grow">DNS records</h1>
+      <div className="pagehead">
+        <div className="grow">
+          <h1>DNS records</h1>
+          <p className="sub">{records ? `${recs.length} records across ${loaded.length} domains · ` : ""}nothing is sent until you review and apply</p>
+        </div>
         <button className="btn" onClick={() => setDrawer((o) => !o)}>Pending changes ({pending.length})</button>
         <button className="btn primary" disabled={pending.length === 0} onClick={() => { setDrawer(false); setView("preview"); }}>Preview and apply</button>
         {run.state && <button className="btn link" onClick={() => setView("run")}>Last results</button>}
@@ -240,7 +243,8 @@ export function DnsTab({ accounts, credentials }: Props) {
         </>)}
       </section>
 
-      <section ref={recordsRef}>
+      <div className="dnsgrid">
+      <section ref={recordsRef} className="records">
         <div className="row">
           <strong className="grow">2. Records{loaded.length ? ` of ${loaded.length} domains` : ""}</strong>
           {loaded.length > 1 && (
@@ -313,6 +317,26 @@ export function DnsTab({ accounts, credentials }: Props) {
           </>
         )}
       </section>
+      {pending.length > 0 && (
+        <aside className="panel pendingcard" aria-label="Pending summary">
+          <div className="row"><strong className="grow">Pending changes</strong><span className="count">{pending.length}</span></div>
+          <ul>
+            {pending.slice(0, 8).map((c) => {
+              const d = describeChange(c);
+              return (
+                <li key={changeKey(c)}>
+                  <span className={`sym ${d.action[0]!.toLowerCase()}`} aria-hidden="true">{d.action === "Create" ? "+" : d.action === "Update" ? "~" : "−"}</span>
+                  <div><div><strong>{c.domain}</strong></div><div className="what">{d.what} · {d.detail}</div></div>
+                </li>
+              );
+            })}
+          </ul>
+          {pending.length > 8 && <button className="btn link" onClick={() => setDrawer(true)}>and {pending.length - 8} more…</button>}
+          <button className="btn primary" onClick={() => { setDrawer(false); setView("preview"); }}>Review &amp; apply {pending.length} change{pending.length === 1 ? "" : "s"}</button>
+          <button className="btn link" onClick={() => { setPending([]); setSkipped([]); }}>Clear all</button>
+        </aside>
+      )}
+      </div>
 
       {drawer && (
         <aside className="drawer" role="dialog" aria-label="Pending changes">

@@ -165,6 +165,12 @@ export function DomainsTab({ accounts, credentials }: Props) {
   const loading = rows === null && !error;
   return (
     <main>
+      <div className="pagehead">
+        <div className="grow">
+          <h1>Domains</h1>
+          <p className="sub">Every domain across {accounts.length === 1 ? accounts[0]!.name : `${accounts.length} accounts`}. Select some for bulk actions, SSL/TLS settings or removal.</p>
+        </div>
+      </div>
       {error ? (
         <>
           <div className="row toolbar"><button className="btn" onClick={reload}>Refresh</button></div>

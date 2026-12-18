@@ -43,7 +43,7 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
   return (
     <main>
       <div className="connect">
-        <h1>CF Bulk Manager</h1>
+        <h1><span className="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h10" /></svg></span>CF Bulk Manager</h1>
         <p className="sub">Add domains, edit DNS and set up redirects across many Cloudflare domains at once.</p>
         <form className="panel" onSubmit={submit}>
           <div className="seg" role="radiogroup" aria-label="How to connect">

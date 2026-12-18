@@ -178,7 +178,7 @@ export function RedirectsTab({ accounts, credentials }: Props) {
   const selectedRows = (rows ?? []).filter((r) => selected.has(r.id));
   return (
     <main>
-      <div className="row"><h1 className="grow">Redirects</h1>{run.state && <button className="btn link" onClick={() => setView("run")}>Last results</button>}</div>
+      <div className="pagehead"><div className="grow"><h1>Redirects</h1><p className="sub">Cloudflare Redirect Rules for many domains at once · previewed before anything is sent</p></div>{run.state && <button className="btn link" onClick={() => setView("run")}>Last results</button>}</div>
       {busy && <p className="sub" role="status">{busy}</p>}
       <section className="panel">
         <strong>1. Pick domains ({picked.size} picked)</strong>

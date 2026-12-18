@@ -197,6 +197,21 @@ describe("DMARC", () => {
   });
 });
 
+describe("docked pending card", () => {
+  it("lists staged changes beside the records and opens the preview from there", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    expect(screen.queryByRole("complementary", { name: "Pending summary" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select a.com TXT a.com hello" }));
+    await user.click(screen.getByRole("button", { name: "Delete selected (1)" }));
+    const card = screen.getByRole("complementary", { name: "Pending summary" });
+    expect(within(card).getByText("a.com")).toBeInTheDocument();
+    expect(within(card).getByText("TXT a.com · hello")).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Review & apply 1 change" }));
+    expect(screen.getByRole("heading", { name: "Preview DNS changes" })).toBeInTheDocument();
+  });
+});
+
 describe("defaults", () => {
   it("starts new A/AAAA/CNAME rows proxied, like Cloudflare's dashboard, so replacing a record does not turn its proxy off unasked", async () => {
     cloudflare();

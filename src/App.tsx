@@ -109,7 +109,7 @@ export function App() {
   }
 
   return (
-    <>
+    <div className="shell">
       <TopBar
         tab={tab}
         onTab={openTab}
@@ -117,6 +117,7 @@ export function App() {
         onActivity={() => setActivityOpen((o) => !o)}
         onDisconnect={disconnect}
       />
+      <div className="content">
       {(["domains", "dns", "redirects"] as Tab[]).filter((t) => visited.has(t)).map((t) => (
         <div role="tabpanel" key={t} hidden={tab !== t}>
           {t === "domains" ? (
@@ -128,7 +129,8 @@ export function App() {
           )}
         </div>
       ))}
+      </div>
       {activityOpen && <ActivityLog onClose={closeActivity} />}
-    </>
+    </div>
   );
 }
