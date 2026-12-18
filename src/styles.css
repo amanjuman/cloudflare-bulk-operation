@@ -247,3 +247,8 @@ main.landing { max-width: 1180px; display: grid; grid-template-columns: minmax(0
 @keyframes float { 50% { transform: translateY(-5px); } }
 @media (prefers-reduced-motion: reduce) { .emptystate .art { animation: none; } }
 progress { accent-color: var(--text); }
+.signout { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; }
+.lifetime { margin: 8px 0 12px; }
+.lifetime .f { display: flex; align-items: center; gap: 6px; }
+.row.check label.note { display: flex; align-items: center; gap: 6px; }
+.row.check select { width: auto; min-width: 0; flex: none; }

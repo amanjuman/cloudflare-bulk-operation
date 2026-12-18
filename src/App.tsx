@@ -18,6 +18,14 @@ type State =
   | { phase: "app"; session: Connected };
 
 
+const TIME_UP: ConnectError = {
+  title: "Signed out: the time limit you chose is up.",
+  detail: "This browser no longer holds the token. If it still exists, delete it on Cloudflare (My Profile → API Tokens, or the account's API Tokens page).",
+  rejected: false,
+};
+/** setTimeout cannot wait longer than this (about 24.8 days). */
+const MAX_WAIT = 2 ** 31 - 1;
+
 const TABS: Tab[] = ["domains", "dns", "dmarc", "ssl", "redirects"];
 const PERMS_OK = "cfbm.permissionsOk";
 const tabFromHash = (): Tab => {
@@ -44,6 +52,10 @@ export function App() {
     if (state.phase !== "starting") return;
     const stored = loadCredentials();
     if (!stored) return setState({ phase: "connect", error: null, remember: false });
+    if (stored.signOutAt !== undefined && stored.signOutAt <= Date.now()) {
+      clearCredentials();
+      return setState({ phase: "connect", error: TIME_UP, remember: stored.remember });
+    }
     let live = true;
     void checkCredentials(stored.credentials).then((r) => {
       if (!live) return;
@@ -61,7 +73,20 @@ export function App() {
     };
   }, [state.phase]);
 
-  function disconnect() {
+  const signOutTime = state.phase === "app" || state.phase === "permissions" ? state.session.signOutAt : undefined;
+  useEffect(() => {
+    if (signOutTime === undefined) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      const left = signOutTime - Date.now();
+      if (left <= 0) disconnect(TIME_UP);
+      else timer = setTimeout(check, Math.min(left, MAX_WAIT));
+    };
+    check();
+    return () => clearTimeout(timer);
+  }, [signOutTime]);
+
+  function disconnect(error: ConnectError | null = null) {
     clearCredentials();
     sessionStorage.removeItem(PERMS_OK);
     history.replaceState(null, "", window.location.pathname);
@@ -69,7 +94,7 @@ export function App() {
     setActivityOpen(false);
     setVisited(new Set(["domains"]));
     setTab("domains");
-    setState({ phase: "connect", error: null, remember: false });
+    setState({ phase: "connect", error, remember: false });
   }
 
   if (state.phase === "starting") {
@@ -104,7 +129,7 @@ export function App() {
           sessionStorage.setItem(PERMS_OK, "1");
           setState({ phase: "app", session });
         }}
-        onDisconnect={disconnect}
+        onDisconnect={() => disconnect()}
       />
     );
   }
@@ -115,8 +140,9 @@ export function App() {
         tab={tab}
         onTab={openTab}
         accounts={state.session.accounts}
+        signOutAt={state.session.signOutAt}
         onActivity={() => setActivityOpen((o) => !o)}
-        onDisconnect={disconnect}
+        onDisconnect={() => disconnect()}
       />
       <div className="content">
       {TABS.filter((t) => visited.has(t)).map((t) => (

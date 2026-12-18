@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { timeLeft } from "../lib/lifetime";
 import type { Account } from "../lib/api";
 import { UsageMeter } from "./UsageMeter";
 
@@ -19,12 +20,20 @@ type Props = {
   tab: Tab;
   onTab: (t: Tab) => void;
   accounts: Account[];
+  /** When the app will sign out by itself, if a time limit was chosen. */
+  signOutAt?: number;
   onActivity: () => void;
   onDisconnect: () => void;
 };
 
 /** The app's side menu (a top bar on narrow screens). */
-export function TopBar({ tab, onTab, accounts, onActivity, onDisconnect }: Props) {
+export function TopBar({ tab, onTab, accounts, signOutAt, onActivity, onDisconnect }: Props) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (signOutAt === undefined) return;
+    const t = setInterval(() => tick((n) => n + 1), 15_000);
+    return () => clearInterval(t);
+  }, [signOutAt]);
   const label = accounts.length === 1 ? accounts[0]!.name : `${accounts.length} accounts`;
   return (
     <header className="sidebar">
@@ -43,6 +52,11 @@ export function TopBar({ tab, onTab, accounts, onActivity, onDisconnect }: Props
       <div className="right">
         <span className="acct" title={accounts.map((a) => a.name).join(", ")}>{label}</span>
         <UsageMeter />
+        {signOutAt !== undefined && (
+          <span className="signout" title={`Signs out at ${new Date(signOutAt).toLocaleString()}`}>
+            {icon(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>)} Signs out in {timeLeft(signOutAt)}
+          </span>
+        )}
         <div className="links">
           <button className="btn link" onClick={onActivity}>Activity log</button>
           <button className="btn link" onClick={onDisconnect}>Disconnect</button>

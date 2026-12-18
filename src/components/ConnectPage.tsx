@@ -3,6 +3,7 @@ import type { Account } from "../lib/api";
 import { checkCredentials, type ConnectError } from "../lib/connect";
 import { credentialsComplete, normalizeCredentials, saveCredentials, type Credentials } from "../lib/credentials";
 import { accountTokenUrl, ALL_SCOPES, DEPLOY_OWN_COPY_URL, permissionsFor, SCOPES, userTokenUrl, type Scope } from "../permissions";
+import { cloudflareEndDate, LIFETIMES, signOutAt, type Lifetime } from "../lib/lifetime";
 import { Hero } from "./Hero";
 import { Icon, Spinner, type IconName } from "./icons";
 
@@ -14,7 +15,7 @@ const FEATURES: [IconName, string, string][] = [
   ["arrow", "Redirects", "Redirect Rules for many domains"],
 ];
 
-export type Connected = { credentials: Credentials; remember: boolean; accounts: Account[] };
+export type Connected = { credentials: Credentials; remember: boolean; accounts: Account[]; /** When the app forgets the credentials. */ signOutAt?: number };
 
 type Props = {
   onConnected: (c: Connected) => void;
@@ -31,6 +32,10 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<ConnectError | null>(initialError);
   const [scopes, setScopes] = useState<Scope[]>(ALL_SCOPES);
+  const [lifetime, setLifetime] = useState<Lifetime>("1h");
+  const endDate = cloudflareEndDate(lifetime);
+  const lifetimeLabel = LIFETIMES.find((l) => l.id === lifetime)!.label;
+  const lifetimeOptions = LIFETIMES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>);
   const toggleScope = (id: Scope) => setScopes((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   const credentials: Credentials = mode === "token" ? { kind: "token", token } : { kind: "key", email, key };
@@ -48,8 +53,9 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
       setError(result.error);
       return;
     }
-    saveCredentials(creds, remember);
-    onConnected({ credentials: creds, remember, accounts: result.accounts });
+    const at = signOutAt(lifetime);
+    saveCredentials(creds, remember, at);
+    onConnected({ credentials: creds, remember, accounts: result.accounts, ...(at ? { signOutAt: at } : {}) });
   }
 
   return (
@@ -97,6 +103,17 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
                   ))}
                 </fieldset>
                 <p className="note">Needs: {permissionsFor(scopes).join(", ")}.</p>
+                <div className="lifetime">
+                  <label className="f" htmlFor="cf-lifetime"><Icon name="clock" /> Token lifetime</label>
+                  <select id="cf-lifetime" value={lifetime} onChange={(e) => setLifetime(e.target.value as Lifetime)}>{lifetimeOptions}</select>
+                  {endDate && (
+                    <p className="note">
+                      On Cloudflare's form, set the expiry (<em>TTL</em>, or <em>Token expiration → Custom</em>) to end on{" "}
+                      <strong>{endDate.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</strong>.
+                      Cloudflare counts expiry in whole days, so this app also signs out after {lifetimeLabel}.
+                    </p>
+                  )}
+                </div>
                 <div className="row">
                   <a className="btn" href={userTokenUrl(scopes)} target="_blank" rel="noreferrer noopener"><Icon name="user" /> Create a user token</a>
                   <a className="btn" href={accountTokenUrl(scopes)} target="_blank" rel="noreferrer noopener"><Icon name="building" /> Create an account token</a>
@@ -117,9 +134,12 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
             </>
           )}
 
-          <label className="row check">
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember on this device
-          </label>
+          <div className="row check">
+            <label className="row"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember on this device</label>
+            <span className="grow" />
+            <label htmlFor="cf-signout" className="note"><Icon name="clock" /> Sign out after</label>
+            <select id="cf-signout" value={lifetime} onChange={(e) => setLifetime(e.target.value as Lifetime)}>{lifetimeOptions}</select>
+          </div>
 
           {error && (
             <div className="alert" role="alert">

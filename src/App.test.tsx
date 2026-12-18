@@ -248,6 +248,39 @@ describe("App", () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  it("on reload after the chosen time is up, forgets the token and says to delete it on Cloudflare", async () => {
+    const f = cloudflare([{ id: "a1", name: "Main" }]);
+    sessionStorage.setItem(KEY, JSON.stringify({ kind: "token", token: "tok" }));
+    sessionStorage.setItem("cfbm.signOutAt", String(Date.now() - 1000));
+    render(<App />);
+    expect(await screen.findByText(/time limit you chose is up/)).toBeInTheDocument();
+    expect(screen.getByText(/delete it on Cloudflare/)).toBeInTheDocument();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("signs out by itself when the time is up while working", async () => {
+    cloudflare([{ id: "a1", name: "Main" }]);
+    sessionStorage.setItem(KEY, JSON.stringify({ kind: "token", token: "tok" }));
+    sessionStorage.setItem("cfbm.permissionsOk", "1");
+    sessionStorage.setItem("cfbm.signOutAt", String(Date.now() + 1500));
+    render(<App />);
+    expect(await screen.findByText(/Signs out in less than a minute/)).toBeInTheDocument();
+    expect(await screen.findByText(/time limit you chose is up/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("uses the sign-out time picked on the connect page", async () => {
+    cloudflare([{ id: "a1", name: "Main" }]);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText("Cloudflare API token"), "tok");
+    await user.selectOptions(screen.getByLabelText("Sign out after"), "1h");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await screen.findByText(/Signs out in (59|60) min/)).toBeInTheDocument();
+  });
+
   it("disconnects and wipes stored credentials", async () => {
     cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken("tok", true);

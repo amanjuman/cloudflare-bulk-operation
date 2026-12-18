@@ -49,3 +49,14 @@ describe("browser credential storage", () => {
     expect(loadCredentials()).toBeNull();
   });
 });
+
+describe("sign-out time", () => {
+  it("is stored with the credentials and wiped with them", () => {
+    saveCredentials({ kind: "token", token: "t" }, false, 12345);
+    expect(loadCredentials()).toEqual({ credentials: { kind: "token", token: "t" }, remember: false, signOutAt: 12345 });
+    clearCredentials();
+    expect(sessionStorage.getItem("cfbm.signOutAt")).toBeNull();
+    saveCredentials({ kind: "token", token: "t" }, true);
+    expect(loadCredentials()).toEqual({ credentials: { kind: "token", token: "t" }, remember: true });
+  });
+});
