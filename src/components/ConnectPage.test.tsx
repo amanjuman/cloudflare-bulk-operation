@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ConnectPage } from "./ConnectPage";
@@ -34,6 +34,19 @@ describe("ConnectPage", () => {
       expect(link.getAttribute("href")).toMatch(/^https:\/\/dash\.cloudflare\.com\//);
       expect(link).toHaveAttribute("rel", expect.stringContaining("noreferrer"));
     }
+  });
+
+  it("builds the token links from the operations the user picks, all by default", async () => {
+    const user = userEvent.setup();
+    render(<ConnectPage onConnected={vi.fn()} />);
+    const picker = screen.getByRole("group", { name: "What will you use this token for?" });
+    for (const name of ["DNS records & DMARC records", "Redirects", "SSL/TLS & DMARC Management"]) expect(within(picker).getByRole("checkbox", { name: new RegExp(name.replace(/[/&]/g, ".")) })).toBeChecked();
+    expect(within(picker).getByRole("checkbox", { name: /Domains/ })).toBeDisabled();
+    await user.click(within(picker).getByRole("checkbox", { name: /Redirects/ }));
+    const href = screen.getByRole("link", { name: /Create a user token/ }).getAttribute("href")!;
+    expect(href).not.toContain("single_redirect");
+    expect(href).toContain("dns");
+    expect(screen.getByText(/Needs:/)).not.toHaveTextContent("Single Redirect");
   });
 
   it("starts with Remember on this device unticked", () => {

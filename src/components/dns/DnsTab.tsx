@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Icon } from "../icons";
 import { ApiError, apiFetch, type Account } from "../../lib/api";
 import type { Credentials } from "../../lib/credentials";
 import { changeKey, loadRecords as loadZoneRecords, mergeChanges, planDelete, planEdit, toApiBody, updateBody, type Change, type DnsRecord, type Skip, type Zone } from "../../lib/dns";
@@ -283,7 +284,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
           </p>
         </div>
         <button className="btn" onClick={() => setDrawer((o) => !o)}>Pending changes ({pending.length})</button>
-        <button className="btn primary" disabled={pending.length === 0} onClick={() => { setDrawer(false); setView("preview"); }}>Preview and apply</button>
+        <button className="btn primary" disabled={pending.length === 0} onClick={() => { setDrawer(false); setView("preview"); }}><Icon name="eye" /> Preview and apply</button>
         {run.state && <button className="btn link" onClick={() => setView("run")}>Last results</button>}
       </div>
 
@@ -293,7 +294,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             <strong className="grow">1. Domains</strong>
             <span className="note">{loaded.length} domains loaded</span>
             <button className="btn" onClick={() => setPickerOpen(true)}>Change domains</button>
-            <button className="btn" disabled={loading} onClick={() => void loadRecords(loaded)}>Reload</button>
+            <button className="btn" disabled={loading} onClick={() => void loadRecords(loaded)}><Icon name="refresh" /> Reload</button>
           </div>
         ) : (<>
         <div className="row"><strong className="grow">1. Pick domains ({picked.size} picked)</strong>
@@ -304,7 +305,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
               <button className="btn" onClick={cancelLoad}>Cancel</button>
             </>
           ) : (
-            <button className="btn primary" disabled={picked.size === 0} onClick={() => void loadRecords(pickedZones)}>{isDmarc ? "Load DMARC" : "Load records"} ({picked.size})</button>
+            <button className="btn primary" disabled={picked.size === 0} onClick={() => void loadRecords(pickedZones)}><Icon name="download" /> {isDmarc ? "Load DMARC" : "Load records"} ({picked.size})</button>
           )}
         </div>
         {domainsError ? <div className="alert" role="alert">{domainsError}</div> : domains === null ? <p className="sub">Loading domains…</p> : (
@@ -333,7 +334,11 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
         )}
         {recordsError && <div className="alert" role="alert"><strong>Could not load records.</strong><div className="m">{recordsError}</div></div>}
         {records === null ? (
-          <p className="note">Pick domains and press {isDmarc ? "Load DMARC" : "Load records"}.</p>
+          <div className="emptystate">
+            <span className="art"><Icon name={isDmarc ? "mail" : "table"} size={30} /></span>
+            <strong>{isDmarc ? "No DMARC loaded yet" : "No records loaded yet"}</strong>
+            <span>Tick the domains above and press {isDmarc ? "Load DMARC" : "Load records"}. Nothing changes until you review and apply.</span>
+          </div>
         ) : (
           <>
             {isDmarc && (
@@ -342,19 +347,19 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             {isDmarc && <DmarcManagement zones={loaded} credentials={credentials} onChanged={() => void loadRecords(loaded)} />}
             {isDmarc ? (
             <div className="row toolbar">
-              <button className="btn" onClick={() => setPanel("dmarc")}>DMARC settings</button>
-              <button className="btn danger" disabled={selectedRecords.length === 0} onClick={() => stage(planDelete(selectedRecords))}>Delete selected ({selectedRecords.length})</button>
+              <button className="btn" onClick={() => setPanel("dmarc")}><Icon name="mail" /> DMARC settings</button>
+              <button className="btn danger" disabled={selectedRecords.length === 0} onClick={() => stage(planDelete(selectedRecords))}><Icon name="trash" /> Delete selected ({selectedRecords.length})</button>
             </div>
             ) : (
             <div className="row toolbar">
-              <button className="btn" onClick={() => setPanel("add")}>Add records</button>
-              <button className="btn" onClick={() => setPanel("quick")}>Quick change</button>
-              <button className="btn" onClick={() => setPanel("txt")}>Quick TXT</button>
-              <button className="btn" onClick={() => setPanel("dmarc")}>DMARC</button>
-              <button className="btn" onClick={() => setPanel("find")}>Find and replace</button>
-              <button className="btn" onClick={() => setPanel("import")}>Import CSV</button>
-              <button className="btn" disabled={selectedRecords.length === 0} onClick={() => setPanel("edit")}>Edit selected ({selectedRecords.length})</button>
-              <button className="btn danger" disabled={selectedRecords.length === 0} onClick={() => stage(planDelete(selectedRecords))}>Delete selected ({selectedRecords.length})</button>
+              <button className="btn" onClick={() => setPanel("add")}><Icon name="plus" /> Add records</button>
+              <button className="btn" onClick={() => setPanel("quick")}><Icon name="zap" /> Quick change</button>
+              <button className="btn" onClick={() => setPanel("txt")}><Icon name="text" /> Quick TXT</button>
+              <button className="btn" onClick={() => setPanel("dmarc")}><Icon name="mail" /> DMARC</button>
+              <button className="btn" onClick={() => setPanel("find")}><Icon name="search" /> Find and replace</button>
+              <button className="btn" onClick={() => setPanel("import")}><Icon name="upload" /> Import CSV</button>
+              <button className="btn" disabled={selectedRecords.length === 0} onClick={() => setPanel("edit")}><Icon name="edit" /> Edit selected ({selectedRecords.length})</button>
+              <button className="btn danger" disabled={selectedRecords.length === 0} onClick={() => stage(planDelete(selectedRecords))}><Icon name="trash" /> Delete selected ({selectedRecords.length})</button>
             </div>
             )}
             {panel === "add" && <AddRecordsPanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
@@ -440,7 +445,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
               </tbody>
             </table>
           </div>
-          <button className="btn primary" disabled={pending.length === 0} onClick={() => { setDrawer(false); setView("preview"); }}>Preview and apply</button>
+          <button className="btn primary" disabled={pending.length === 0} onClick={() => { setDrawer(false); setView("preview"); }}><Icon name="eye" /> Preview and apply</button>
         </aside>
       )}
     </main>

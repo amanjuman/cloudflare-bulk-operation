@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Icon } from "./icons";
 import { useEscape } from "../lib/useEscape";
 import { downloadText, toCsv, toTsv } from "../lib/csv";
 import { countConditions, emptyGroup, evaluate, type Group, type Kind } from "../lib/filter";
@@ -181,25 +182,25 @@ export function DataTable<T>(p: Props<T>) {
       <div className="row toolbar">
         <input ref={search} type="text" className="grow" placeholder={p.searchPlaceholder} aria-label={p.searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
         {p.filters}
-        <button className={`btn${conditions ? " on" : ""}`} onClick={() => setEditorOpen((o) => !o)}>{conditions ? `Filter (${conditions})` : "Filter"}</button>
+        <button className={`btn${conditions ? " on" : ""}`} onClick={() => setEditorOpen((o) => !o)}><Icon name="filter" /> {conditions ? `Filter (${conditions})` : "Filter"}</button>
         <button className={`btn${rowFilterOpen ? " on" : ""}`} onClick={() => { setRowFilterOpen((o) => !o); setRowFilter({}); }}>Filter row</button>
         <select aria-label="Group by" value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
           <option value="">No grouping</option>
           {visible.map((c) => <option key={c.key} value={c.key}>Group by {c.label}</option>)}
         </select>
-        <button className="btn" onClick={() => setColsOpen((o) => !o)}>Columns</button>
+        <button className="btn" onClick={() => setColsOpen((o) => !o)}><Icon name="columns" /> Columns</button>
         {p.selectFromListKey && <button className="btn" onClick={() => setListOpen((o) => !o)}>Select from list</button>}
         <button className={`btn${feedback.done("tcopy") ? " done" : ""}`} disabled={targets.length === 0} onClick={async () =>
           (await copyText(toTsv([header, ...exportRows()])))
             ? feedback.show("tcopy", `Copied ${plural(targets.length)}.`)
             : feedback.show("tcopy", "Could not copy: your browser blocked the clipboard.", false)}>
-          {feedback.done("tcopy") ? "✓ Copied" : "Copy"}
+          {feedback.done("tcopy") ? "✓ Copied" : <><Icon name="copy" /> Copy</>}
         </button>
         <button className={`btn w-csv${feedback.done("csv") ? " done" : ""}`} disabled={targets.length === 0} onClick={() => {
           downloadText(`cfbm-${p.exportName}-${stamp()}.csv`, toCsv(header, exportRows()));
           feedback.show("csv", `Downloaded a CSV of ${plural(targets.length)}.`);
         }}>
-          {feedback.done("csv") ? "✓ Downloaded" : "Export CSV"}
+          {feedback.done("csv") ? "✓ Downloaded" : <><Icon name="download" /> Export CSV</>}
         </button>
         <button className={`btn${feedback.done("xlsx") ? " done" : ""}`} disabled={targets.length === 0} onClick={() => {
           const bytes = toXlsx(header, exportRows());
@@ -211,7 +212,7 @@ export function DataTable<T>(p: Props<T>) {
           setTimeout(() => URL.revokeObjectURL(url), 1000);
           feedback.show("xlsx", `Downloaded an Excel file of ${plural(targets.length)}.`);
         }}>
-          {feedback.done("xlsx") ? "✓ Downloaded" : "Export Excel"}
+          {feedback.done("xlsx") ? "✓ Downloaded" : <><Icon name="download" /> Export Excel</>}
         </button>
         {p.actions}
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Icon, Spinner } from "./icons";
 import { ApiError, apiFetch, type Account } from "../lib/api";
 import type { Credentials } from "../lib/credentials";
 import { listAllDomains, type Domain } from "../lib/domains";
@@ -191,6 +192,7 @@ export function SslTab({ accounts, credentials }: Props) {
         <div className="stephead gap"><span className="num">2</span>Select the domains below, then preview</div>
         <div className="row gap">
           <button className="btn primary" disabled={targets.length === 0 || chosen.length === 0} onClick={makePreview}>
+            <Icon name="eye" />
             Preview changes for {plural(targets.length)}
           </button>
           {chosen.length === 0 && <span className="note">Pick at least one setting.</span>}
@@ -200,7 +202,7 @@ export function SslTab({ accounts, credentials }: Props) {
       {error ? (
         <div className="alert" role="alert"><strong>Could not load domains.</strong><div className="m">{error}</div></div>
       ) : domains === null ? (
-        <p className="sub" role="status">Loading domains…</p>
+        <p className="sub" role="status"><Spinner /> Loading domains…</p>
       ) : (
         <>
           {reading && (

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Icon, Spinner } from "./icons";
 import { ApiError, apiFetch, type Account } from "../lib/api";
 import type { Credentials } from "../lib/credentials";
 import { listAllDomains, statusGroup, type Domain, type StatusGroup } from "../lib/domains";
@@ -142,12 +143,12 @@ export function DomainsTab({ accounts, credentials }: Props) {
           <div className="alert" role="alert"><strong>Could not load domains.</strong><div className="m">{error}</div></div>
         </>
       ) : loading ? (
-        <p className="sub" role="status">Loading domains…</p>
+        <p className="sub" role="status"><Spinner /> Loading domains…</p>
       ) : total === 0 ? (
         <>
           <div className="row toolbar">
             <button className="btn" onClick={reload}>Refresh</button>
-            <button className="btn primary" onClick={() => setAdding(true)}>Add domains</button>
+            <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> Add domains</button>
           </div>
           <div className="panel empty">No domains in {accounts.length === 1 ? accounts[0]!.name : "these accounts"} yet.</div>
         </>
@@ -176,7 +177,7 @@ export function DomainsTab({ accounts, credentials }: Props) {
           }
           actions={
             <>
-              <button className="btn" onClick={reload}>Refresh</button>
+              <button className="btn" onClick={reload}><Icon name="refresh" /> Refresh</button>
               <button className={`btn w-copy${feedback.done("copy") ? " done" : ""}`} onClick={copyNameservers} disabled={targets.length === 0}>
                 {feedback.done("copy") ? "✓ Copied" : "Copy nameservers"}
               </button>
@@ -190,10 +191,10 @@ export function DomainsTab({ accounts, credentials }: Props) {
                       </optgroup>
                     ))}
                   </select>
-                  <button className="btn danger" onClick={() => setRemoving(rows!.filter((d) => selected.has(d.id)))}>Remove selected ({selected.size})</button>
+                  <button className="btn danger" onClick={() => setRemoving(rows!.filter((d) => selected.has(d.id)))}><Icon name="trash" /> Remove selected ({selected.size})</button>
                 </>
               )}
-              <button className="btn primary" onClick={() => setAdding(true)}>Add domains</button>
+              <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> Add domains</button>
             </>
           }
           summary={`${total} domains · ${counts.active} active · ${counts.pending} pending · ${counts.other} other`}

@@ -2,7 +2,17 @@ import { useState, type FormEvent } from "react";
 import type { Account } from "../lib/api";
 import { checkCredentials, type ConnectError } from "../lib/connect";
 import { credentialsComplete, normalizeCredentials, saveCredentials, type Credentials } from "../lib/credentials";
-import { ACCOUNT_TOKEN_TEMPLATE_URL, DEPLOY_OWN_COPY_URL, TOKEN_PERMISSIONS, USER_TOKEN_TEMPLATE_URL } from "../permissions";
+import { accountTokenUrl, ALL_SCOPES, DEPLOY_OWN_COPY_URL, permissionsFor, SCOPES, userTokenUrl, type Scope } from "../permissions";
+import { Hero } from "./Hero";
+import { Icon, Spinner, type IconName } from "./icons";
+
+const FEATURES: [IconName, string, string][] = [
+  ["globe", "Domains", "Add, list and remove in bulk"],
+  ["table", "DNS", "Edit records across domains"],
+  ["mail", "DMARC", "Records and Cloudflare reports"],
+  ["lock", "SSL/TLS", "Modes, HTTPS, TLS versions"],
+  ["arrow", "Redirects", "Redirect Rules for many domains"],
+];
 
 export type Connected = { credentials: Credentials; remember: boolean; accounts: Account[] };
 
@@ -20,6 +30,8 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
   const [remember, setRemember] = useState(initialRemember);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<ConnectError | null>(initialError);
+  const [scopes, setScopes] = useState<Scope[]>(ALL_SCOPES);
+  const toggleScope = (id: Scope) => setScopes((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   const credentials: Credentials = mode === "token" ? { kind: "token", token } : { kind: "key", email, key };
   const canSubmit = credentialsComplete(credentials) && !checking;
@@ -41,11 +53,20 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
   }
 
   return (
-    <main>
+    <main className="landing">
+      <section className="intro">
+        <h1><span className="logo" aria-hidden="true"><Icon name="logo" size={18} /></span>CF Bulk Manager</h1>
+        <p className="lead">Change hundreds of Cloudflare domains as easily as one.</p>
+        <Hero />
+        <ul className="features">
+          {FEATURES.map(([icon, title, text]) => (
+            <li key={title}><span className="ficon"><Icon name={icon} size={18} /></span><div><strong>{title}</strong><span>{text}</span></div></li>
+          ))}
+        </ul>
+      </section>
       <div className="connect">
-        <h1><span className="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h10" /></svg></span>CF Bulk Manager</h1>
-        <p className="sub">Add domains, edit DNS and set up redirects across many Cloudflare domains at once.</p>
         <form className="panel" onSubmit={submit}>
+          <h2 className="cardtitle"><Icon name="key" size={18} /> Connect your Cloudflare account</h2>
           <div className="seg" role="radiogroup" aria-label="How to connect">
             <button type="button" role="radio" aria-checked={mode === "token"} className={mode === "token" ? "on" : ""} onClick={() => setMode("token")}>
               API token (recommended)
@@ -59,16 +80,32 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
             <>
               <label className="f" htmlFor="cf-token">Cloudflare API token</label>
               <input id="cf-token" className="full m" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} />
-              <p className="note">Needs: {TOKEN_PERMISSIONS.join(", ")}.</p>
-              <p className="note">No token yet? These open Cloudflare with the permissions already filled in:</p>
-              <div className="row">
-                <a className="btn" href={USER_TOKEN_TEMPLATE_URL} target="_blank" rel="noreferrer noopener">Create a user token</a>
-                <a className="btn" href={ACCOUNT_TOKEN_TEMPLATE_URL} target="_blank" rel="noreferrer noopener">Create an account token</a>
-              </div>
+              <details className="maketoken" open={!token}>
+                <summary>No token yet? Create one with just the permissions you need</summary>
+                <fieldset className="scopes">
+                  <legend>What will you use this token for?</legend>
+                  <label className="scope locked">
+                    <input type="checkbox" checked disabled /> <Icon name="globe" />
+                    <span><strong>Domains</strong><small>Always included: list, add and remove domains</small></span>
+                  </label>
+                  {SCOPES.map((sc) => (
+                    <label key={sc.id} className="scope">
+                      <input type="checkbox" checked={scopes.includes(sc.id)} onChange={() => toggleScope(sc.id)} />{" "}
+                      <Icon name={sc.id === "dns" ? "table" : sc.id === "redirects" ? "arrow" : "lock"} />
+                      <span><strong>{sc.title}</strong><small>{sc.detail}</small></span>
+                    </label>
+                  ))}
+                </fieldset>
+                <p className="note">Needs: {permissionsFor(scopes).join(", ")}.</p>
+                <div className="row">
+                  <a className="btn" href={userTokenUrl(scopes)} target="_blank" rel="noreferrer noopener"><Icon name="user" /> Create a user token</a>
+                  <a className="btn" href={accountTokenUrl(scopes)} target="_blank" rel="noreferrer noopener"><Icon name="building" /> Create an account token</a>
+                </div>
               <p className="note">
                 A user token can cover all your Cloudflare accounts, so one token manages them all. An account token only
                 works for the one account it is created in.
               </p>
+              </details>
             </>
           ) : (
             <>
@@ -92,11 +129,11 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
           )}
 
           <button className="btn primary full" type="submit" disabled={!canSubmit} aria-busy={checking}>
-            {checking ? "Checking…" : "Connect"}
+            {checking ? <><Spinner /> Checking…</> : "Connect"}
           </button>
         </form>
-        <p className="note">
-          Your credentials stay in this browser and are passed straight to Cloudflare with each request. This site stores
+        <p className="note privacy">
+          <Icon name="shield" /> Your credentials stay in this browser and are passed straight to Cloudflare with each request. This site stores
           nothing and has no accounts. The code is open source; you can{" "}
           {DEPLOY_OWN_COPY_URL ? <a href={DEPLOY_OWN_COPY_URL} rel="noreferrer">deploy your own copy</a> : "deploy your own copy"}.
         </p>
