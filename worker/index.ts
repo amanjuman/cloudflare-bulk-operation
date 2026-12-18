@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { errorResponse } from "./envelope";
+import { accounts } from "./routes/accounts";
 import { rateLimit, sameOrigin, securityHeaders } from "./security";
 
 export interface Env {
@@ -12,6 +13,7 @@ export const app = new Hono<{ Bindings: Env }>();
 app.use("*", securityHeaders());
 app.use("/api/*", sameOrigin(), rateLimit());
 
+app.route("/api", accounts);
 app.all("/api/*", () => errorResponse(404, 404, "Not found"));
 
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
