@@ -78,3 +78,7 @@ td.wrap { white-space: normal; min-width: 200px; }
   .tabs { height: 40px; }
   .right { margin-left: 0; flex-wrap: wrap; }
 }
+.connect.wide { max-width: 860px; }
+.connect h2 { font-size: 15px; margin: 0 0 8px; }
+td.wrap { white-space: normal; color: var(--muted); }
+.row.actions { gap: 12px; }

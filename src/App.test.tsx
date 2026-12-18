@@ -23,6 +23,22 @@ function stubFetch(impl: (input: RequestInfo | URL, init?: RequestInit) => Promi
   return fn;
 }
 
+const ZONE = "fedcba9876543210fedcba9876543210";
+const denied = () =>
+  jsonRes({ success: false, errors: [{ code: 10000, message: "Authentication error" }], messages: [], result: null }, 403);
+const okRes = (result: unknown) => jsonRes({ success: true, errors: [], messages: [], result });
+
+/** Accounts for /api/accounts, one domain for /api/zones, and each read-only check passing unless listed in `deny`. */
+function cloudflare(list: { id: string; name: string }[], deny: string[] = []) {
+  return stubFetch(async (input) => {
+    const path = String(input);
+    if (path.startsWith("/api/accounts")) return accounts(list);
+    if (path.startsWith("/api/zones?")) return okRes([{ id: ZONE, name: "example.com" }]);
+    if (deny.some((d) => path.includes(d))) return denied();
+    return okRes([]);
+  });
+}
+
 async function connectWithToken(token = "tok", remember = false) {
   const user = userEvent.setup();
   render(<App />);
@@ -41,9 +57,71 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("App", () => {
-  it("connects with a token and shows the app shell", async () => {
-    stubFetch(async () => accounts([{ id: "a1", name: "Main" }]));
+  it("checks the token's permissions after connecting, then continues to the app", async () => {
+    cloudflare([{ id: "a1", name: "Main" }]);
+    const user = await connectWithToken();
+    expect(await screen.findByRole("heading", { name: "Token permissions" })).toBeInTheDocument();
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0]!.textContent)).toEqual([
+      "Account Settings: Read",
+      "Zone: Edit",
+      "DNS: Edit",
+      "Single Redirect: Edit",
+      "Zone Settings: Edit",
+    ]);
+    for (const r of rows) expect(within(r).getByText("Found")).toBeInTheDocument();
+    expect(screen.getByText(/nothing was changed/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("tab", { name: "Domains" })).toBeInTheDocument();
+  });
+
+  it("lists missing permissions with a link to fix them, and can check again", async () => {
+    const f = cloudflare([{ id: "a1", name: "Main" }], ["/dns_records", "/redirects"]);
+    const user = await connectWithToken();
+    expect(await screen.findByText(/missing permissions this app needs/i)).toBeInTheDocument();
+    const row = (name: string) => screen.getByRole("cell", { name }).closest("tr")!;
+    expect(within(row("DNS: Edit")).getByText("Missing")).toBeInTheDocument();
+    expect(within(row("Single Redirect: Edit")).getByText("Missing")).toBeInTheDocument();
+    expect(within(row("Zone Settings: Edit")).getByText("Found")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /edit the token on cloudflare/i })).toHaveAttribute(
+      "href",
+      "https://dash.cloudflare.com/profile/api-tokens",
+    );
+    expect(screen.queryByRole("tab", { name: "Domains" })).not.toBeInTheDocument();
+
+    const before = f.mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(f.mock.calls.length).toBe(before + 4));
+    await user.click(await screen.findByRole("button", { name: "Continue anyway" }));
+    expect(await screen.findByRole("tab", { name: "Domains" })).toBeInTheDocument();
+  });
+
+  it("checks each account the token can see", async () => {
+    cloudflare([{ id: "a1", name: "One" }, { id: "a2", name: "Two" }]);
     await connectWithToken();
+    expect(await screen.findByRole("heading", { name: "One" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Two" })).toBeInTheDocument();
+  });
+
+  it("on reload, goes straight to the app when nothing is missing", async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ kind: "token", token: "stored" }));
+    cloudflare([{ id: "a1", name: "Main" }]);
+    render(<App />);
+    expect(await screen.findByRole("tab", { name: "Domains" })).toBeInTheDocument();
+  });
+
+  it("on reload, stops at the permission check when something is missing", async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ kind: "token", token: "stored" }));
+    cloudflare([{ id: "a1", name: "Main" }], ["/settings/ssl"]);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Token permissions" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Domains" })).not.toBeInTheDocument();
+  });
+
+  it("connects with a token and shows the app shell", async () => {
+    cloudflare([{ id: "a1", name: "Main" }]);
+    const user = await connectWithToken();
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
     expect(await screen.findByText("Main")).toBeInTheDocument();
     for (const tab of ["Domains", "DNS", "Redirects"]) expect(screen.getByRole("tab", { name: tab })).toBeInTheDocument();
     expect(sessionStorage.getItem(KEY)).not.toBeNull();
@@ -51,16 +129,18 @@ describe("App", () => {
   });
 
   it("remembers on this device when ticked", async () => {
-    stubFetch(async () => accounts([{ id: "a1", name: "Main" }]));
-    await connectWithToken("tok", true);
+    cloudflare([{ id: "a1", name: "Main" }]);
+    const user = await connectWithToken("tok", true);
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
     await screen.findByText("Main");
     expect(localStorage.getItem(KEY)).not.toBeNull();
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
   it("shows the account count when the token sees several accounts", async () => {
-    stubFetch(async () => accounts([{ id: "a1", name: "One" }, { id: "a2", name: "Two" }]));
-    await connectWithToken();
+    cloudflare([{ id: "a1", name: "One" }, { id: "a2", name: "Two" }]);
+    const user = await connectWithToken();
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
     expect(await screen.findByText("2 accounts")).toHaveAttribute("title", "One, Two");
   });
 
@@ -116,8 +196,9 @@ describe("App", () => {
   });
 
   it("disconnects and wipes stored credentials", async () => {
-    stubFetch(async () => accounts([{ id: "a1", name: "Main" }]));
+    cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken("tok", true);
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
     await user.click(await screen.findByRole("button", { name: "Disconnect" }));
     expect(await screen.findByRole("button", { name: "Connect" })).toBeInTheDocument();
     expect(sessionStorage.getItem(KEY)).toBeNull();
@@ -125,25 +206,28 @@ describe("App", () => {
   });
 
   it("lists calls in the Activity log, and Esc closes it", async () => {
-    stubFetch(async () => accounts([{ id: "a1", name: "Main" }]));
+    cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken();
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
     await user.click(await screen.findByRole("button", { name: "Activity log" }));
     const drawer = screen.getByRole("dialog", { name: "Activity log" });
     expect(within(drawer).getByText("/api/accounts?page=1")).toBeInTheDocument();
-    expect(within(drawer).getByText("200")).toBeInTheDocument();
+    expect(within(drawer).getByText(`/api/zones/${ZONE}/dns_records?page=1`)).toBeInTheDocument();
+    expect(within(drawer).getAllByText("200")).toHaveLength(5);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Activity log" })).not.toBeInTheDocument();
   });
 
   it("shows the usage meter", async () => {
-    stubFetch(async () => accounts([{ id: "a1", name: "Main" }]));
-    await connectWithToken();
-    expect(await screen.findByText("1 / 1,200")).toBeInTheDocument();
+    cloudflare([{ id: "a1", name: "Main" }]);
+    const user = await connectWithToken();
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("5 / 1,200")).toBeInTheDocument();
   });
 
   it("reconnects on load with stored credentials", async () => {
     sessionStorage.setItem(KEY, JSON.stringify({ kind: "token", token: "stored" }));
-    const f = stubFetch(async () => accounts([{ id: "a1", name: "Main" }]));
+    const f = cloudflare([{ id: "a1", name: "Main" }]);
     render(<App />);
     expect(await screen.findByText("Main")).toBeInTheDocument();
     expect(new Headers(f.mock.calls[0]![1]?.headers).get("authorization")).toBe("Bearer stored");

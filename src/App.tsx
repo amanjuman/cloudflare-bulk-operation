@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityLog } from "./components/ActivityLog";
 import { ConnectPage, type Connected } from "./components/ConnectPage";
+import { PermissionsPage } from "./components/PermissionsPage";
 import { Placeholder } from "./components/Placeholder";
 import { TopBar, type Tab } from "./components/TopBar";
 import { clearActivity } from "./lib/activity";
@@ -10,6 +11,7 @@ import { clearCredentials, loadCredentials } from "./lib/credentials";
 type State =
   | { phase: "starting" }
   | { phase: "connect"; error: ConnectError | null; remember: boolean }
+  | { phase: "permissions"; session: Connected; autoContinue: boolean }
   | { phase: "app"; session: Connected };
 
 const TITLES: Record<Tab, string> = { domains: "Domains", dns: "DNS records", redirects: "Redirects" };
@@ -29,7 +31,7 @@ export function App() {
     let live = true;
     void checkCredentials(stored.credentials).then((r) => {
       if (!live) return;
-      if (r.ok) return setState({ phase: "app", session: { ...stored, accounts: r.accounts } });
+      if (r.ok) return setState({ phase: "permissions", session: { ...stored, accounts: r.accounts }, autoContinue: true });
       if (r.error.rejected) clearCredentials();
       setState({ phase: "connect", error: r.error, remember: stored.remember });
     });
@@ -58,7 +60,20 @@ export function App() {
       <ConnectPage
         initialError={state.error}
         initialRemember={state.remember}
-        onConnected={(session) => setState({ phase: "app", session })}
+        onConnected={(session) => setState({ phase: "permissions", session, autoContinue: false })}
+      />
+    );
+  }
+
+  if (state.phase === "permissions") {
+    const { session } = state;
+    return (
+      <PermissionsPage
+        accounts={session.accounts}
+        credentials={session.credentials}
+        autoContinue={state.autoContinue}
+        onContinue={() => setState({ phase: "app", session })}
+        onDisconnect={disconnect}
       />
     );
   }
