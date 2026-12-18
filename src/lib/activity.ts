@@ -1,3 +1,4 @@
+import { toCsv } from "./csv";
 import { createStore } from "./store";
 
 export type ActivityEntry = {
@@ -26,15 +27,9 @@ export function clearActivity(): void {
   activityStore.set([]);
 }
 
-function csvField(v: string): string {
-  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-}
-
 export function activityToCsv(entries: ActivityEntry[]): string {
-  const rows = entries.map((e) =>
-    [e.time, e.method, e.path, e.status === null ? "" : String(e.status), String(e.ok), String(e.ms), e.error ?? ""]
-      .map(csvField)
-      .join(","),
+  return toCsv(
+    ["time", "method", "path", "status", "ok", "ms", "error"],
+    entries.map((e) => [e.time, e.method, e.path, e.status === null ? "" : String(e.status), String(e.ok), String(e.ms), e.error ?? ""]),
   );
-  return ["time,method,path,status,ok,ms,error", ...rows].join("\n") + "\n";
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityLog } from "./components/ActivityLog";
 import { ConnectPage, type Connected } from "./components/ConnectPage";
+import { DomainsTab } from "./components/DomainsTab";
 import { PermissionsPage } from "./components/PermissionsPage";
 import { Placeholder } from "./components/Placeholder";
 import { TopBar, type Tab } from "./components/TopBar";
@@ -88,7 +89,11 @@ export function App() {
         onDisconnect={disconnect}
       />
       <div role="tabpanel">
-        <Placeholder title={TITLES[tab]} />
+        {tab === "domains" ? (
+          <DomainsTab accounts={state.session.accounts} credentials={state.session.credentials} />
+        ) : (
+          <Placeholder title={TITLES[tab]} />
+        )}
       </div>
       {activityOpen && <ActivityLog onClose={closeActivity} />}
     </>

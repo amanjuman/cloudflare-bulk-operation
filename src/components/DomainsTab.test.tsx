@@ -1,0 +1,112 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DomainsTab } from "./DomainsTab";
+
+const A1 = { id: "0123456789abcdef0123456789abcdef", name: "Main", type: "standard" };
+const creds = { kind: "token" as const, token: "tok" };
+const z = (name: string, status: string, ns: string[]) => ({
+  id: name, name, status, plan: { name: "Free" }, name_servers: ns, account: A1, created_on: "2026-01-02T00:00:00Z",
+});
+const ZONES = [
+  z("bravo.net", "pending", ["kim.ns", "rita.ns"]),
+  z("alpha.com", "active", ["kim.ns", "rita.ns"]),
+  z("charlie.org", "moved", ["uma.ns", "zed.ns"]),
+];
+
+function stub(zones = ZONES) {
+  const f = vi.fn(async () =>
+    Response.json({ success: true, errors: [], messages: [], result: zones, result_info: { page: 1, per_page: 50, count: zones.length, total_count: zones.length } }),
+  );
+  vi.stubGlobal("fetch", f);
+  return f;
+}
+const names = () => screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[1]!.textContent);
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("DomainsTab", () => {
+  it("lists every domain sorted by name with status, nameservers and account", async () => {
+    stub();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    expect(await screen.findByText("alpha.com")).toBeInTheDocument();
+    expect(names()).toEqual(["alpha.com", "bravo.net", "charlie.org"]);
+    const row = screen.getByText("bravo.net").closest("tr")!;
+    expect(within(row).getByText("pending")).toBeInTheDocument();
+    expect(within(row).getByText("kim.ns")).toBeInTheDocument();
+    expect(within(row).getByText("Main")).toBeInTheDocument();
+    expect(screen.getByText(/3 domains · 1 active · 1 pending · 1 other/)).toBeInTheDocument();
+  });
+
+  it("searches, filters by status, and says how many are shown", async () => {
+    stub();
+    const user = userEvent.setup();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.type(screen.getByPlaceholderText("Search domains"), "uma");
+    expect(names()).toEqual(["charlie.org"]);
+    expect(screen.getByText(/Showing 1 of 3/)).toBeInTheDocument();
+    await user.clear(screen.getByPlaceholderText("Search domains"));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "pending");
+    expect(names()).toEqual(["bravo.net"]);
+  });
+
+  it("sorts by a column when its header is clicked, and reverses on a second click", async () => {
+    stub();
+    const user = userEvent.setup();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.click(screen.getByRole("button", { name: /Status/ }));
+    expect(names()).toEqual(["alpha.com", "charlie.org", "bravo.net"]);
+    await user.click(screen.getByRole("button", { name: /Status/ }));
+    expect(names()).toEqual(["bravo.net", "charlie.org", "alpha.com"]);
+  });
+
+  it("copies nameservers of the selected domains, or of all shown when none are selected", async () => {
+    stub();
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.click(screen.getByRole("button", { name: "Copy nameservers" }));
+    expect(writeText).toHaveBeenLastCalledWith("alpha.com\tkim.ns\trita.ns\nbravo.net\tkim.ns\trita.ns\ncharlie.org\tuma.ns\tzed.ns");
+    await user.click(screen.getByRole("checkbox", { name: "Select bravo.net" }));
+    expect(screen.getByText(/1 selected/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Copy nameservers" }));
+    expect(writeText).toHaveBeenLastCalledWith("bravo.net\tkim.ns\trita.ns");
+  });
+
+  it("selects exactly the shown rows with the header checkbox", async () => {
+    stub();
+    const user = userEvent.setup();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.type(screen.getByPlaceholderText("Search domains"), "kim");
+    await user.click(screen.getByRole("checkbox", { name: "Select all shown" }));
+    expect(screen.getByText(/2 selected/)).toBeInTheDocument();
+  });
+
+  it("reloads on Refresh", async () => {
+    const f = stub();
+    const user = userEvent.setup();
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByText("alpha.com");
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("alpha.com");
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows Cloudflare's error when loading fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ success: false, errors: [{ code: 9109, message: "Unauthorized to access requested resource" }], messages: [], result: null }, { status: 403 }),
+    ));
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    expect(await screen.findByText(/Unauthorized to access requested resource/)).toBeInTheDocument();
+  });
+
+  it("says so when there are no domains", async () => {
+    stub([]);
+    render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    expect(await screen.findByText(/No domains in/)).toBeInTheDocument();
+  });
+});

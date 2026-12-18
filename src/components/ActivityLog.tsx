@@ -1,14 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { activityStore, activityToCsv, clearActivity } from "../lib/activity";
+import { downloadText as download } from "../lib/csv";
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour12: false });
 

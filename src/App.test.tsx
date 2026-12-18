@@ -153,7 +153,7 @@ describe("App", () => {
     cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken();
     await user.click(await screen.findByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("Main")).toBeInTheDocument();
+    expect(await within(screen.getByRole("banner")).findByText("Main")).toBeInTheDocument();
     for (const tab of ["Domains", "DNS", "Redirects"]) expect(screen.getByRole("tab", { name: tab })).toBeInTheDocument();
     expect(sessionStorage.getItem(KEY)).not.toBeNull();
     expect(localStorage.getItem(KEY)).toBeNull();
@@ -163,7 +163,7 @@ describe("App", () => {
     cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken("tok", true);
     await user.click(await screen.findByRole("button", { name: "Continue" }));
-    await screen.findByText("Main");
+    await within(await screen.findByRole("banner")).findByText("Main");
     expect(localStorage.getItem(KEY)).not.toBeNull();
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
@@ -240,11 +240,12 @@ describe("App", () => {
     cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken();
     await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await screen.findByText("example.com");
     await user.click(await screen.findByRole("button", { name: "Activity log" }));
     const drawer = screen.getByRole("dialog", { name: "Activity log" });
     expect(within(drawer).getByText("/api/accounts?page=1")).toBeInTheDocument();
     expect(within(drawer).getByText(`/api/zones/${ZONE}/dns_records?page=1`)).toBeInTheDocument();
-    expect(within(drawer).getAllByText("200")).toHaveLength(6);
+    expect(within(drawer).getAllByText("200")).toHaveLength(7);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Activity log" })).not.toBeInTheDocument();
   });
@@ -253,7 +254,7 @@ describe("App", () => {
     cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken();
     await user.click(await screen.findByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("6 / 1,200")).toBeInTheDocument();
+    expect(await screen.findByText("7 / 1,200")).toBeInTheDocument();
   });
 
   it("reconnects on load with stored credentials", async () => {
