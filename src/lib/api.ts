@@ -15,9 +15,17 @@ export class ApiError extends Error {
 
 export type ResultInfo = { page: number; per_page: number; count: number; total_count: number };
 
+type CfError = { code: number | string; message: string; error_chain?: CfError[] };
+
+/** "Invalid request headers: Invalid format for Authorization header" — the chain holds the useful part. */
+function errorText(e: CfError): string {
+  const chain = e.error_chain?.map(errorText).filter(Boolean) ?? [];
+  return chain.length ? `${e.message}: ${chain.join("; ")}` : e.message;
+}
+
 type Envelope<T> = {
   success: boolean;
-  errors?: { code: number | string; message: string }[];
+  errors?: CfError[];
   result: T;
   result_info?: ResultInfo;
 };
@@ -68,7 +76,7 @@ export async function apiFetch<T>(
   }
   if (!body.success) {
     const first = body.errors?.[0];
-    const msg = body.errors?.map((e) => e.message).join("; ") || `Request failed (HTTP ${res.status}).`;
+    const msg = body.errors?.map(errorText).join("; ") || `Request failed (HTTP ${res.status}).`;
     log(res.status, false, msg);
     throw new ApiError(res.status, first?.code ?? res.status, msg);
   }

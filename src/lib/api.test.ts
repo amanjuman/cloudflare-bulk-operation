@@ -52,6 +52,14 @@ describe("apiFetch", () => {
     expect(activityStore.get()[0]).toMatchObject({ ok: false, status: 403, error: "Invalid access token" });
   });
 
+  it("includes Cloudflare's error_chain detail in the message", async () => {
+    stubFetch(async () =>
+      jsonRes({ success: false, errors: [{ code: 6003, message: "Invalid request headers", error_chain: [{ code: 6111, message: "Invalid format for Authorization header" }] }], messages: [], result: null }, 400),
+    );
+    const err = await apiFetch("GET", "/api/accounts", { credentials: { kind: "token", token: "t" } }).catch((e) => e);
+    expect(err).toMatchObject({ status: 400, code: 6003, cloudflareMessage: "Invalid request headers: Invalid format for Authorization header" });
+  });
+
   it("throws ApiError for a non-JSON answer", async () => {
     stubFetch(async () => new Response("<html>", { status: 500 }));
     const err = await apiFetch("GET", "/api/accounts", { credentials: { kind: "token", token: "t" } }).catch((e) => e);
