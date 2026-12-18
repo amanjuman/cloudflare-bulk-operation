@@ -4,6 +4,7 @@ import type { Credentials } from "../../lib/credentials";
 import { changeKey, listRecords, mergeChanges, planDelete, planEdit, toApiBody, type Change, type DnsRecord, type Skip, type Zone } from "../../lib/dns";
 import { listAllDomains, type Domain } from "../../lib/domains";
 import type { Task } from "../../lib/runner";
+import { useEscape } from "../../lib/useEscape";
 import { useFlash } from "../../lib/useFlash";
 import { useRunner } from "../../lib/useRunner";
 import { DataTable, type Column } from "../DataTable";
@@ -51,6 +52,7 @@ export function DnsTab({ accounts, credentials }: Props) {
   const pickerFeedback = useFlash();
   const feedback = useFlash();
   const run = useRunner();
+  useEscape(drawer, useCallback(() => setDrawer(false), []));
 
   useEffect(() => {
     listAllDomains(accounts, credentials).then(setDomains, (e) => setDomainsError(e instanceof ApiError ? e.cloudflareMessage : String(e)));

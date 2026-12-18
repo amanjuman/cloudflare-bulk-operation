@@ -3,8 +3,8 @@ import { ActivityLog } from "./components/ActivityLog";
 import { ConnectPage, type Connected } from "./components/ConnectPage";
 import { DomainsTab } from "./components/DomainsTab";
 import { DnsTab } from "./components/dns/DnsTab";
+import { RedirectsTab } from "./components/redirects/RedirectsTab";
 import { PermissionsPage } from "./components/PermissionsPage";
-import { Placeholder } from "./components/Placeholder";
 import { TopBar, type Tab } from "./components/TopBar";
 import { clearActivity } from "./lib/activity";
 import { checkCredentials, type ConnectError } from "./lib/connect";
@@ -16,7 +16,6 @@ type State =
   | { phase: "permissions"; session: Connected; autoContinue: boolean }
   | { phase: "app"; session: Connected };
 
-const TITLES: Record<Tab, string> = { domains: "Domains", dns: "DNS records", redirects: "Redirects" };
 
 export function App() {
   const [state, setState] = useState<State>(() =>
@@ -104,7 +103,7 @@ export function App() {
           ) : t === "dns" ? (
             <DnsTab accounts={state.session.accounts} credentials={state.session.credentials} />
           ) : (
-            <Placeholder title={TITLES[t]} />
+            <RedirectsTab accounts={state.session.accounts} credentials={state.session.credentials} />
           )}
         </div>
       ))}

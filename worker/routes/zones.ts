@@ -139,6 +139,70 @@ zone.delete("/dns_records/:record", recordId, (c) =>
   cfFetch(c.get("creds"), "DELETE", `/zones/${c.get("zone")}/dns_records/${c.req.param("record")}`),
 );
 
+const STATUS_CODES = new Set([301, 302, 303, 307, 308]);
+
+/** Checks a Single Redirect rule and keeps only the fields Cloudflare needs. */
+function cleanRule(b: Record<string, unknown> | null): Record<string, unknown> | string {
+  if (!b) return "Invalid request body";
+  if (typeof b.expression !== "string" || b.expression.length < 1 || b.expression.length > 4096) return "Invalid rule expression";
+  if (b.action !== "redirect") return "Only redirect rules are allowed";
+  if (b.description !== undefined && (typeof b.description !== "string" || b.description.length > 500)) return "Invalid description";
+  if (b.enabled !== undefined && typeof b.enabled !== "boolean") return "Invalid enabled flag";
+  const from = (b.action_parameters as { from_value?: Record<string, unknown> } | undefined)?.from_value;
+  if (typeof from !== "object" || from === null) return "Missing redirect settings";
+  if (typeof from.status_code !== "number" || !STATUS_CODES.has(from.status_code)) return "Status code must be 301, 302, 303, 307 or 308";
+  const t = from.target_url as Record<string, unknown> | undefined;
+  let target: Record<string, string>;
+  if (typeof t?.value === "string" && /^https?:\/\/[^\s]{1,4000}$/i.test(t.value)) target = { value: t.value };
+  else if (typeof t?.expression === "string" && t.expression.length > 0 && t.expression.length <= 4096) target = { expression: t.expression };
+  else return "Target must be an http(s) URL or an expression";
+  const fromValue: Record<string, unknown> = { status_code: from.status_code, target_url: target };
+  if (from.preserve_query_string !== undefined) {
+    if (typeof from.preserve_query_string !== "boolean") return "Invalid preserve_query_string";
+    fromValue.preserve_query_string = from.preserve_query_string;
+  }
+  const rule: Record<string, unknown> = { expression: b.expression };
+  if (b.description !== undefined) rule.description = b.description;
+  rule.action = "redirect";
+  if (b.enabled !== undefined) rule.enabled = b.enabled;
+  rule.action_parameters = { from_value: fromValue };
+  return rule;
+}
+
+const ENTRYPOINT = (z: string) => `/zones/${z}/rulesets/phases/http_request_dynamic_redirect/entrypoint`;
+
+zone.post("/redirects/init", async (c) => {
+  const rule = cleanRule(await readJson(c));
+  if (typeof rule === "string") return errorResponse(400, "invalid_rule", rule);
+  const existing = await cfFetch(c.get("creds"), "GET", ENTRYPOINT(c.get("zone")));
+  if (existing.status === 200) return errorResponse(409, "ruleset_exists", "This domain already has redirect rules; add to them instead.");
+  if (existing.status !== 404) return existing;
+  return cfFetch(c.get("creds"), "PUT", ENTRYPOINT(c.get("zone")), { body: { rules: [rule] } });
+});
+
+const ruleIds = async (c: { req: { param: (k: string) => string | undefined } }, next: () => Promise<void>) => {
+  if (!ID.test(c.req.param("ruleset") ?? "")) return errorResponse(400, "invalid_ruleset_id", "Invalid ruleset id");
+  const rule = c.req.param("rule");
+  if (rule !== undefined && !ID.test(rule)) return errorResponse(400, "invalid_rule_id", "Invalid rule id");
+  await next();
+};
+
+zone.post("/redirects/:ruleset/rules", ruleIds, async (c) => {
+  const rule = cleanRule(await readJson(c));
+  if (typeof rule === "string") return errorResponse(400, "invalid_rule", rule);
+  return cfFetch(c.get("creds"), "POST", `/zones/${c.get("zone")}/rulesets/${c.req.param("ruleset")}/rules`, { body: rule });
+});
+
+zone.patch("/redirects/:ruleset/rules/:rule", ruleIds, async (c) => {
+  const rule = cleanRule(await readJson(c));
+  if (typeof rule === "string") return errorResponse(400, "invalid_rule", rule);
+  return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}/rulesets/${c.req.param("ruleset")}/rules/${c.req.param("rule")}`, { body: rule });
+});
+
+zone.delete("/redirects/:ruleset/rules/:rule", ruleIds, (c) =>
+  cfFetch(c.get("creds"), "DELETE", `/zones/${c.get("zone")}/rulesets/${c.req.param("ruleset")}/rules/${c.req.param("rule")}`),
+);
+
 zone.delete("/", (c) => cfFetch(c.get("creds"), "DELETE", `/zones/${c.get("zone")}`));
 
 zone.patch("/", async (c) => {

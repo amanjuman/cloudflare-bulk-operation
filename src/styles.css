@@ -112,3 +112,7 @@ tr.staged-delete td { text-decoration: line-through; color: var(--muted); }
 .recfields input.w-name { width: 130px; }
 .w-num { width: 80px; }
 .recfields { flex: 1; }
+.w-join { width: 70px; }
+.conds { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.warnbox { background: var(--warn-soft); color: var(--warn); }
+section.panel > .seg { margin: 8px 0; }

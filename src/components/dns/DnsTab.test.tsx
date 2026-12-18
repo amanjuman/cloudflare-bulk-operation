@@ -147,3 +147,25 @@ describe("DnsTab", () => {
     expect(screen.getByRole("button", { name: "Pending changes (1)" })).toBeInTheDocument();
   });
 });
+
+describe("keyboard", () => {
+  it("Esc closes the pending changes drawer", async () => {
+    cloudflare();
+    const user = await loadBoth();
+    await user.click(screen.getByRole("button", { name: "Pending changes (0)" }));
+    expect(screen.getByRole("dialog", { name: "Pending changes" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Pending changes" })).not.toBeInTheDocument();
+  });
+
+  it("Esc closes the select-from-list dialog", async () => {
+    cloudflare();
+    const user = userEvent.setup();
+    render(<DnsTab accounts={[A1]} credentials={creds} />);
+    await screen.findByRole("button", { name: "a.com" });
+    await user.click(screen.getByRole("button", { name: "Select from list" }));
+    expect(screen.getByRole("dialog", { name: "Select from list" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Select from list" })).not.toBeInTheDocument();
+  });
+});

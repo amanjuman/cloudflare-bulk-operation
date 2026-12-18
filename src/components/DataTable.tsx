@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEscape } from "../lib/useEscape";
 import { downloadText, toCsv } from "../lib/csv";
 import { countConditions, emptyGroup, evaluate, type Group, type Kind } from "../lib/filter";
 import { matchesSearch, sortRows, type SortDir } from "../lib/table";
@@ -61,6 +62,7 @@ export function DataTable<T>(p: Props<T>) {
   const [colsOpen, setColsOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [listText, setListText] = useState("");
+  useEscape(listOpen, useCallback(() => setListOpen(false), []));
   const [notFound, setNotFound] = useState<string[]>([]);
   const [hidden, setHidden] = useState(() => new Set(columns.filter((c) => c.hidden).map((c) => c.key)));
   const [groupBy, setGroupBy] = useState("");
