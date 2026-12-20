@@ -40,21 +40,30 @@ export function mergeSpf(values: string[]): { value: string | null; warnings: st
     seen.add(t.toLowerCase());
     mechs.push(t);
   }
+  // The user's own ending rule is kept. Only when records disagree is one chosen: the softest, so no
+  // mail that passed before fails now (~all over -all), and never +all while another rule exists.
   const alls = [...new Set(terms.flat().filter((t) => ALL.test(t)).map(normAll))];
-  const all = alls.sort((a, b) => SOFTNESS.indexOf(b) - SOFTNESS.indexOf(a))[0];
-  const warnings = alls.length > 1 ? [`The records ended differently (${alls.join(", ")}); the merged one uses ${all}, so no mail that passed before fails now.`] : [];
+  const usable = alls.filter((a) => a !== "+all");
+  const all = (usable.length ? usable : alls).sort((a, b) => SOFTNESS.indexOf(b) - SOFTNESS.indexOf(a))[0];
+  const warnings = alls.length > 1
+    ? [`The records ended differently (${alls.join(", ")}); the merged one uses ${all}${alls.includes("+all") && all !== "+all" ? ", not +all, which would let anyone send as this domain" : ", so no mail that passed before fails now"}.`]
+    : [];
   return { value: ["v=spf1", ...mechs, ...(all ? [all] : [])].join(" "), warnings };
 }
 
 export type TxtFinding = {
   key: string;
-  kind: "quote" | "spf-merge" | "spf-multiple" | "dmarc-multiple" | "duplicate" | "spf-plus-all" | "spf-no-all" | "spf-ptr" | "spf-lookups" | "dmarc-misplaced";
+  kind:
+    | "quote" | "spf-merge" | "spf-multiple" | "dmarc-multiple" | "duplicate" | "spf-plus-all" | "spf-ptr" | "spf-lookups" | "dmarc-misplaced"
+    | "no-dmarc" | "no-dkim" | "spf-broken" | "mx-missing-host" | "spf-neutral" | "spf-dmarc-mismatch";
   domain: string;
   name: string;
   title: string;
   detail: string;
   /** False for advice: nothing is changed automatically. */
   fixable: boolean;
+  /** A suggestion: offered, but unticked until the user chooses it. */
+  defaultOff?: true;
   changes: Change[];
 };
 
@@ -62,14 +71,35 @@ const update = (r: DnsRecord, content: string): Change => ({ kind: "update", zon
 const remove = (r: DnsRecord): Change => ({ kind: "delete", zoneId: r.zoneId, domain: r.domain, record: r });
 const LOOKUP = /^[+\-~?]?(include:|a$|a:|a\/|mx$|mx:|mx\/|ptr|exists:)|^redirect=/i;
 
-function spfAdvice(r: DnsRecord, value: string): TxtFinding[] {
+/** The DMARC policy that applies to a name: its own _dmarc record, else the main domain's sp= (or p=). */
+function dmarcPolicy(name: string, domain: string, txt: DnsRecord[]): string | null {
+  const tags = (n: string) => {
+    const r = txt.find((x) => x.name.toLowerCase() === n && isDmarc(txtValue(x.content)));
+    return r ? new Map(txtValue(r.content).split(";").map((t) => t.trim().split("=").map((v) => v.trim().toLowerCase()) as [string, string])) : null;
+  };
+  const own = tags(`_dmarc.${name.toLowerCase()}`);
+  if (own) return own.get("p") ?? null;
+  if (name.toLowerCase() === domain.toLowerCase()) return null;
+  const org = tags(`_dmarc.${domain.toLowerCase()}`);
+  return org ? org.get("sp") ?? org.get("p") ?? null : null;
+}
+
+function spfAdvice(r: DnsRecord, value: string, policy: string | null): TxtFinding[] {
   const terms = value.split(/\s+/).slice(1);
   const base = { domain: r.domain, name: r.name, fixable: false, changes: [] as Change[] };
   const out: TxtFinding[] = [];
-  if (terms.some((t) => normAll(t) === "+all"))
-    out.push({ ...base, key: `${r.id}:plus`, kind: "spf-plus-all", title: "SPF allows anyone to send as this domain", detail: "It ends in +all. Use ~all or -all." });
-  else if (!terms.some((t) => ALL.test(t) || /^redirect=/i.test(t)))
-    out.push({ ...base, key: `${r.id}:noall`, kind: "spf-no-all", title: "SPF has no ending rule", detail: "Without ~all or -all at the end, mail from other servers is not marked. Add ~all." });
+  const toSoft = (from: string) => [update(r, quoteTxt(["v=spf1", ...terms.map((t) => (normAll(t) === from ? "~all" : t))].join(" ")))];
+  const ending = terms.map(normAll).find((t) => ALL.test(t));
+  if (ending === "+all")
+    out.push({ ...base, key: `${r.id}:plus`, kind: "spf-plus-all", fixable: true, defaultOff: true, changes: toSoft("+all"),
+      title: "SPF allows anyone to send as this domain", detail: "It ends in +all. Suggested: ~all, which marks mail from other servers. Tick to apply." });
+  if (ending === "?all")
+    out.push({ ...base, key: `${r.id}:neutral`, kind: "spf-neutral", fixable: true, defaultOff: true, changes: toSoft("?all"),
+      title: "SPF gives no protection", detail: "It ends in ?all (neutral), so forged mail is not marked. Suggested: ~all. Tick to apply." });
+  if (ending === "-all" && policy !== "quarantine" && policy !== "reject")
+    out.push({ ...base, key: `${r.id}:mismatch`, kind: "spf-dmarc-mismatch", fixable: true, defaultOff: true, changes: toSoft("-all"),
+      title: "SPF is strict but DMARC is not",
+      detail: `SPF ends in -all, but ${policy ? `DMARC is p=${policy}` : "there is no DMARC record for it"}. -all fits a DMARC policy of quarantine or reject. Either raise the DMARC policy (DMARC page), or tick to use ~all.` });
   if (terms.some((t) => /^[+\-~?]?ptr/i.test(t)))
     out.push({ ...base, key: `${r.id}:ptr`, kind: "spf-ptr", title: "SPF uses ptr", detail: "ptr is deprecated and slow; many receivers ignore it. Replace it with ip4:/ip6: or include:." });
   const lookups = terms.filter((t) => LOOKUP.test(t)).length;
@@ -86,6 +116,7 @@ export function checkTxt(records: DnsRecord[]): TxtFinding[] {
     groups.set(k, [...(groups.get(k) ?? []), r]);
   }
   const out: TxtFinding[] = [];
+  const allTxt = records.filter((x) => x.type === "TXT");
   for (const list of groups.values()) {
     const handled = new Set<string>();
     const name = list[0]!.name;
@@ -135,10 +166,97 @@ export function checkTxt(records: DnsRecord[]): TxtFinding[] {
         detail: q.includes('" "') ? "Quoted and split into parts of 255 characters, as Cloudflare expects." : "Cloudflare now expects TXT values in quotes." });
     }
 
-    if (spfValue) out.push(...spfAdvice(spfValue.record, spfValue.value));
+    if (spfValue) out.push(...spfAdvice(spfValue.record, spfValue.value, dmarcPolicy(name, domain, allTxt)));
     for (const r of list.filter((x) => isDmarc(value(x)) && !x.name.toLowerCase().startsWith("_dmarc.")))
       out.push({ key: `${r.id}:dmarcplace`, kind: "dmarc-misplaced", domain, name, fixable: false, changes: [],
         title: "DMARC record in the wrong place", detail: `Receivers only look for DMARC at _dmarc.${r.name}. Add it there (the DMARC page can do it), then delete this one.` });
+  }
+  return out;
+}
+
+const apex = (r: DnsRecord) => r.name.toLowerCase().replace(/\.$/, "") === r.domain.toLowerCase();
+
+/** Domains that send or receive mail (an MX, or an SPF other than "send nothing") without DMARC or DKIM. */
+export function checkMail(records: DnsRecord[]): TxtFinding[] {
+  const zones = new Map<string, DnsRecord[]>();
+  for (const r of records) zones.set(r.zoneId, [...(zones.get(r.zoneId) ?? []), r]);
+  const out: TxtFinding[] = [];
+  for (const list of zones.values()) {
+    const domain = list[0]!.domain;
+    const spf = list.filter((r) => r.type === "TXT" && apex(r) && isSpf(txtValue(r.content)));
+    const nullSpf = spf.length > 0 && spf.every((r) => /^v=spf1\s+-all$/i.test(txtValue(r.content).trim()));
+    const mx = list.some((r) => r.type === "MX" && apex(r) && r.content.trim() !== ".");
+    if (!mx && (spf.length === 0 || nullSpf)) continue;
+    const base = { domain, name: domain, fixable: false, changes: [] as Change[] };
+    if (!list.some((r) => r.type === "TXT" && r.name.toLowerCase() === `_dmarc.${domain}` && isDmarc(txtValue(r.content))))
+      out.push({ ...base, key: `${list[0]!.zoneId}:nodmarc`, kind: "no-dmarc", title: "No DMARC record",
+        detail: "This domain handles mail but has no DMARC record, so receivers have no policy for forged mail. The DMARC page can add one." });
+    if (!list.some((r) => (r.type === "TXT" || r.type === "CNAME") && r.name.toLowerCase().endsWith(`._domainkey.${domain}`)))
+      out.push({ ...base, key: `${list[0]!.zoneId}:nodkim`, kind: "no-dkim", title: "No DKIM record",
+        detail: "No record under _domainkey was found. Turn on DKIM with your mail provider and add the record it gives." });
+  }
+  return out;
+}
+
+export type Resolve = (name: string, type: "TXT" | "MX" | "A" | "AAAA") => Promise<{ status: number; answers: string[] }>;
+
+/** Lookups an SPF value costs, following include: and redirect= (a name already being followed counts but is not followed again). */
+async function countLookups(value: string, resolve: Resolve, path: string[], broken: string[]): Promise<number> {
+  let n = 0;
+  for (const t of value.split(/\s+/).slice(1)) {
+    const m = /^[+\-~?]?include:(.+)$/i.exec(t) ?? /^redirect=(.+)$/i.exec(t);
+    if (m) {
+      n++;
+      const host = m[1]!.toLowerCase().replace(/\.$/, "");
+      if (path.includes(host) || path.length > 10) continue;
+      const answers = (await resolve(host, "TXT")).answers.map(txtValue).filter(isSpf);
+      if (answers.length === 0) broken.push(t);
+      else n += await countLookups(answers[0]!, resolve, [...path, host], broken);
+    } else if (LOOKUP.test(t)) n++;
+  }
+  return n;
+}
+
+/** Checks that need live DNS: exact SPF lookup counts and broken includes, and MX hosts that do not exist. */
+export async function checkRemote(records: DnsRecord[], resolve: Resolve, onProgress?: (done: number, total: number) => void): Promise<TxtFinding[]> {
+  const cache = new Map<string, ReturnType<Resolve>>();
+  const cached: Resolve = (name, type) => {
+    const k = `${type} ${name}`;
+    if (!cache.has(k)) cache.set(k, resolve(name, type).catch(() => ({ status: -1, answers: [] })));
+    return cache.get(k)!;
+  };
+  const groups = new Map<string, DnsRecord[]>();
+  for (const r of records.filter((x) => x.type === "TXT" && isSpf(txtValue(x.content)))) {
+    const k = `${r.zoneId} ${r.name.toLowerCase()}`;
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  const mxs = records.filter((r) => r.type === "MX" && r.content.trim() !== "." && r.content.trim() !== "");
+  const total = groups.size + mxs.length;
+  let done = 0;
+  const out: TxtFinding[] = [];
+  for (const list of groups.values()) {
+    const r = list[0]!;
+    const value = list.length > 1 ? mergeSpf(list.map((x) => txtValue(x.content))).value : txtValue(r.content);
+    if (value) {
+      const broken: string[] = [];
+      const n = await countLookups(value, cached, [r.name.toLowerCase()], broken);
+      const base = { domain: r.domain, name: r.name, fixable: false, changes: [] as Change[] };
+      if (n > 10)
+        out.push({ ...base, key: `${r.id}:lookups`, kind: "spf-lookups", title: `SPF needs ${n} DNS lookups`,
+          detail: "Counted through every include:. The limit is 10; above it receivers treat SPF as failed. Remove unused include: entries or use a flattening service." });
+      if (broken.length)
+        out.push({ ...base, key: `${r.id}:broken`, kind: "spf-broken", title: "SPF includes a name without SPF",
+          detail: `${broken.join(", ")} has no SPF record (removed or misspelled), which can make SPF fail. Remove it or fix the name.` });
+    }
+    onProgress?.(++done, total);
+  }
+  for (const r of mxs) {
+    const host = r.content.trim().toLowerCase().replace(/\.$/, "");
+    const [a, aaaa] = await Promise.all([cached(host, "A"), cached(host, "AAAA")]);
+    if (a.status >= 0 && aaaa.status >= 0 && a.answers.length === 0 && aaaa.answers.length === 0)
+      out.push({ key: `${r.id}:mxhost`, kind: "mx-missing-host", domain: r.domain, name: r.name, fixable: false, changes: [],
+        title: "Mail server does not exist", detail: `The MX record points to ${host}, which has no address. Mail sent to this domain may bounce. Fix or delete the record.` });
+    onProgress?.(++done, total);
   }
   return out;
 }

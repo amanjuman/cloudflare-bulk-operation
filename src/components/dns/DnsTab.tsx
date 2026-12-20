@@ -378,7 +378,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             {panel === "txt" && <QuickTxtPanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "edit" && <EditSelectedPanel selected={selectedRecords} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "find" && <FindReplacePanel records={shown} onStage={stage} onSelect={(ids) => setSelected(new Set(ids))} onClose={() => setPanel(null)} />}
-            {panel === "txtcheck" && <TxtCheckPanel records={recs} onStage={stage} onClose={() => setPanel(null)} />}
+            {panel === "txtcheck" && <TxtCheckPanel records={recs} credentials={credentials} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "clone" && <ClonePanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "import" && <ImportCsvPanel zones={loaded} allZones={(domains ?? []).map(({ id, name }) => ({ id, name }))} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             <DataTable rows={tableRecs} columns={RECORD_COLUMNS} rowId={(r) => r.id} selected={selected} onSelected={setSelected} noun="record"

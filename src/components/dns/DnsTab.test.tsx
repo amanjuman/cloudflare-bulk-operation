@@ -21,6 +21,7 @@ function cloudflare(failOn = "") {
     const path = String(input);
     const method = init?.method ?? "GET";
     if (path.startsWith("/api/zones?")) return ok([zone(Z1, "a.com"), zone(Z2, "b.net")], 2);
+    if (path.startsWith("/api/dns_lookup?")) return ok({ status: 0, answers: path.includes("type=A") ? ["192.0.2.9"] : [] });
     const m = /\/api\/zones\/(\w+)\/dns_records\?/.exec(path);
     if (m && method === "GET") return ok(RECORDS[m[1]!], RECORDS[m[1]!]!.length);
     writes.push(`${method} ${path.replace(/\?.*/, "")} ${init?.body ?? ""}`.trim());
@@ -117,6 +118,7 @@ describe("DnsTab", () => {
     const panel = await screen.findByRole("region", { name: "TXT & SPF check" });
     expect(within(panel).getByText("Not in quotes")).toBeInTheDocument();
     expect(within(panel).getByText('"hello"')).toBeInTheDocument();
+    expect(await within(panel).findByText("No DMARC record")).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "Stage 1 fix" }));
     await user.click(screen.getByRole("button", { name: "Preview and apply" }));
     await user.click(screen.getByRole("button", { name: "Apply 1 change" }));

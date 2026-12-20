@@ -34,9 +34,14 @@ uses Cloudflare's public API with credentials you provide.
   ready fixes: values not in quotes (Cloudflare now expects them; values
   over 255 characters, such as DKIM keys, are split into quoted parts),
   several SPF records on one name merged into one, several DMARC records
-  reduced to one, identical duplicates removed. Warnings (not changed
-  automatically): SPF ending in +all, SPF without an ending rule, ptr, more
-  than 10 DNS lookups, and a DMARC record outside `_dmarc`. Different TXT
+  reduced to one, identical duplicates removed. Suggestions (offered
+  unticked): SPF ending in +all or ?all, and -all where DMARC is missing or
+  p=none (-all is fine with DMARC quarantine or reject). Warnings: ptr, more
+  than 10 DNS lookups counted through every include:, includes that no
+  longer have SPF, MX records pointing to hosts that do not exist, domains
+  that handle mail without DMARC or DKIM, and a DMARC record outside
+  `_dmarc`. The live lookups go from this app's Worker to Cloudflare's public
+  resolver (cloudflare-dns.com) with only the host name and record type. Different TXT
   records are never merged into one: receivers would read them as a single
   joined value.
 - **DMARC:** load domains to see their DMARC records and which have none,
