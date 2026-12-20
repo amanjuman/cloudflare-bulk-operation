@@ -8,11 +8,17 @@ import { Hero } from "./Hero";
 import { Icon, Spinner, type IconName } from "./icons";
 
 const FEATURES: [IconName, string, string][] = [
-  ["globe", "Domains", "Add, list and remove in bulk"],
-  ["table", "DNS", "Edit records across domains"],
-  ["mail", "DMARC", "Records and Cloudflare reports"],
-  ["lock", "SSL/TLS", "Modes, HTTPS, TLS versions"],
-  ["arrow", "Redirects", "Redirect Rules for many domains"],
+  ["globe", "Domains", "Add many at once, check they share the same nameservers, pause or remove"],
+  ["table", "DNS", "Edit records across domains, or copy one domain's DNS to another"],
+  ["mail", "DMARC", "DMARC records and Cloudflare DMARC reports"],
+  ["lock", "SSL/TLS", "Encryption mode, Always HTTPS, minimum TLS"],
+  ["arrow", "Redirects", "Redirect Rules for many domains: whole domain, www, custom"],
+  ["send", "Email Sending", "Onboard domains to Cloudflare Email Sending"],
+];
+const STEPS: [IconName, string, string][] = [
+  ["key", "Connect", "with a Cloudflare token limited to what you need"],
+  ["eye", "Preview", "every change before anything is sent"],
+  ["check", "Apply", "with progress, pause, and retry of failures"],
 ];
 
 export type Connected = { credentials: Credentials; remember: boolean; accounts: Account[]; /** When the app forgets the credentials. */ signOutAt?: number };
@@ -64,7 +70,12 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
         <h1><span className="logo" aria-hidden="true"><Icon name="logo" size={18} /></span>CF Bulk Manager</h1>
         <p className="lead">Change hundreds of Cloudflare domains as easily as one.</p>
         <Hero />
-        <ul className="features">
+        <ol className="steps" aria-label="How it works">
+          {STEPS.map(([icon, title, text], i) => (
+            <li key={title}><span className="num">{i + 1}</span><Icon name={icon} /> <strong>{title}</strong> <span>{text}</span></li>
+          ))}
+        </ol>
+        <ul className="features" aria-label="What it does">
           {FEATURES.map(([icon, title, text]) => (
             <li key={title}><span className="ficon"><Icon name={icon} size={18} /></span><div><strong>{title}</strong><span>{text}</span></div></li>
           ))}
@@ -97,7 +108,7 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
                   {SCOPES.map((sc) => (
                     <label key={sc.id} className="scope">
                       <input type="checkbox" checked={scopes.includes(sc.id)} onChange={() => toggleScope(sc.id)} />{" "}
-                      <Icon name={sc.id === "dns" ? "table" : sc.id === "redirects" ? "arrow" : sc.id === "email" ? "mail" : "lock"} />
+                      <Icon name={sc.id === "dns" ? "table" : sc.id === "redirects" ? "arrow" : sc.id === "email" ? "send" : "lock"} />
                       <span><strong>{sc.title}</strong><small>{sc.detail}</small></span>
                     </label>
                   ))}

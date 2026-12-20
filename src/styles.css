@@ -265,3 +265,7 @@ progress { accent-color: var(--text); }
 .clonetable tr.off td:not(:first-child):not(.note) { opacity: .45; }
 .clonetable input.edited { border-color: var(--text); }
 .clonetable td.note { white-space: normal; min-width: 240px; }
+.steps { list-style: none; padding: 0; margin: 4px 0 18px; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.steps li { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.steps li strong { color: var(--text); }
+.steps .num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--text); color: #fff; font-size: 11px; font-weight: 700; }

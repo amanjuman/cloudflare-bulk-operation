@@ -4,6 +4,16 @@ import { describe, expect, it, vi } from "vitest";
 import { ConnectPage } from "./ConnectPage";
 
 describe("ConnectPage", () => {
+  it("introduces every page of the app and how changes are made", () => {
+    render(<ConnectPage onConnected={vi.fn()} />);
+    const tiles = within(screen.getByRole("list", { name: "What it does" })).getAllByRole("listitem").map((li) => li.querySelector("strong")!.textContent);
+    expect(tiles).toEqual(["Domains", "DNS", "DMARC", "SSL/TLS", "Redirects", "Email Sending"]);
+    expect(screen.getByText(/copy one domain's DNS to another/i)).toBeInTheDocument();
+    expect(screen.getByText(/same nameservers/i)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "How it works" })).getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByRole("img", { name: /Email Sending/ })).toBeInTheDocument();
+  });
+
   it("enables Connect only once a non-blank token is typed", async () => {
     const user = userEvent.setup();
     render(<ConnectPage onConnected={vi.fn()} />);
