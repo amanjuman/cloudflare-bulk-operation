@@ -61,15 +61,5 @@
   "type": "module",
   "engines": {
     "node": ">=22.19.0"
-  },
-  "cloudflare": {
-    "label": "CF Bulk Manager",
-    "products": [
-      "Workers"
-    ],
-    "categories": [
-      "developer-tools"
-    ],
-    "docs_url": "https://github.com/amanjuman/cloudflare-bulk-operation#readme"
   }
 }

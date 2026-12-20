@@ -6,12 +6,16 @@
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    // Every request runs the Worker first so it can add security headers.
     "run_worker_first": true
   },
   "ratelimits": [
-    { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 150, "period": 10 } }
+    {
+      "name": "RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": { "limit": 150, "period": 10 }
+    }
   ],
-  // Credentials pass through request headers; keep Workers logging off.
-  "observability": { "logs": { "enabled": false } }
+  "observability": {
+    "logs": { "enabled": false }
+  }
 }
