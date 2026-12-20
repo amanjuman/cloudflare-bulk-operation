@@ -74,6 +74,28 @@ describe("DnsTab", () => {
     expect(screen.getByText("Updated: 2 · Created: 1")).toBeInTheDocument();
   });
 
+  it("copies one domain's records to another: values rewritten, editable, existing ones skipped, applied after the preview", async () => {
+    const writes = cloudflare();
+    const user = await loadBoth();
+    await user.click(screen.getByRole("button", { name: "Copy to another domain" }));
+    const panel = screen.getByRole("region", { name: "Copy DNS to another domain" });
+    await user.selectOptions(within(panel).getByLabelText("Copy from"), "a.com");
+    expect(within(panel).getByRole("checkbox", { name: "b.net" })).toBeChecked();
+    expect(within(panel).queryByRole("checkbox", { name: "a.com" })).not.toBeInTheDocument();
+    const content = within(panel).getByLabelText("Content TXT @");
+    await user.clear(content);
+    await user.type(content, "site={{domain}");
+    await user.click(within(panel).getByRole("button", { name: "Stage 2 records for 1 domain" }));
+    expect(screen.getByRole("button", { name: "Pending changes (1)" })).toBeInTheDocument();
+    expect(writes).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Preview and apply" }));
+    expect(within(screen.getByRole("table", { name: "Preview skipped" })).getByText("skip, already exists")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Apply 1 change" }));
+    expect(await screen.findByText(/Finished: 1 of 1/)).toBeInTheDocument();
+    expect(writes).toEqual([`POST /api/zones/${Z2}/dns_records {"type":"TXT","name":"b.net","content":"site=b.net","ttl":1}`]);
+  });
+
   it("edits selected records, and shows a forced failure with Cloudflare's reason", async () => {
     const writes = cloudflare("/r3");
     const user = await loadBoth();
@@ -99,7 +121,7 @@ describe("DnsTab", () => {
     await user.click(screen.getByRole("button", { name: "Pending changes (2)" }));
     await user.click(within(screen.getByRole("dialog", { name: "Pending changes" })).getByRole("button", { name: "Remove Delete MX b.net" }));
     await user.click(within(screen.getByRole("dialog", { name: "Pending changes" })).getByRole("button", { name: "Preview and apply" }));
-    await user.click(screen.getByRole("button", { name: "Apply 1 changes" }));
+    await user.click(screen.getByRole("button", { name: "Apply 1 change" }));
     await screen.findByText(/Finished: 1 of 1/);
     expect(writes).toEqual([`DELETE /api/zones/${Z1}/dns_records/r2`]);
   });

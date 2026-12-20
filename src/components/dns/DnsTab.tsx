@@ -10,11 +10,12 @@ import { useFlash } from "../../lib/useFlash";
 import { useRunner } from "../../lib/useRunner";
 import { DataTable, type Column } from "../DataTable";
 import { RunView } from "../RunView";
+import { ClonePanel } from "./ClonePanel";
 import { DmarcManagement } from "./DmarcManagement";
 import { AddRecordsPanel, DmarcPanel, EditSelectedPanel, FindReplacePanel, ImportCsvPanel, QuickChangePanel, QuickTxtPanel } from "./panels";
 
 type Props = { accounts: Account[]; credentials: Credentials; /** "dmarc" shows only DMARC records with the DMARC form open. */ mode?: "dns" | "dmarc" };
-type PanelName = "add" | "quick" | "txt" | "edit" | "find" | "import" | "dmarc";
+type PanelName = "add" | "quick" | "txt" | "edit" | "find" | "import" | "dmarc" | "clone";
 type EditKey = "name" | "content" | "ttl" | "proxied" | "priority";
 type RowEdit = { record: DnsRecord; focus: EditKey; name: string; content: string; ttl: string; priority: string; proxied: boolean; error?: string };
 const EDIT_KEYS = new Set<string>(["name", "content", "ttl", "proxied", "priority"]);
@@ -266,7 +267,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
           </section>
         )}
         <div className="row actions">
-          <button className="btn primary" disabled={pending.length === 0} onClick={apply}>Apply {pending.length} changes</button>
+          <button className="btn primary" disabled={pending.length === 0} onClick={apply}>Apply {pending.length} change{pending.length === 1 ? "" : "s"}</button>
           <button className="btn link" onClick={() => setView("work")}>Back</button>
         </div>
       </main>
@@ -358,6 +359,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
               <button className="btn" onClick={() => setPanel("dmarc")}><Icon name="mail" /> DMARC</button>
               <button className="btn" onClick={() => setPanel("find")}><Icon name="search" /> Find and replace</button>
               <button className="btn" onClick={() => setPanel("import")}><Icon name="upload" /> Import CSV</button>
+              <button className="btn" onClick={() => setPanel("clone")}><Icon name="copy" /> Copy to another domain</button>
               <button className="btn" disabled={selectedRecords.length === 0} onClick={() => setPanel("edit")}><Icon name="edit" /> Edit selected ({selectedRecords.length})</button>
               <button className="btn danger" disabled={selectedRecords.length === 0} onClick={() => stage(planDelete(selectedRecords))}><Icon name="trash" /> Delete selected ({selectedRecords.length})</button>
             </div>
@@ -368,6 +370,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             {panel === "txt" && <QuickTxtPanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "edit" && <EditSelectedPanel selected={selectedRecords} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "find" && <FindReplacePanel records={shown} onStage={stage} onSelect={(ids) => setSelected(new Set(ids))} onClose={() => setPanel(null)} />}
+            {panel === "clone" && <ClonePanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "import" && <ImportCsvPanel zones={loaded} allZones={(domains ?? []).map(({ id, name }) => ({ id, name }))} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             <DataTable rows={tableRecs} columns={RECORD_COLUMNS} rowId={(r) => r.id} selected={selected} onSelected={setSelected} noun="record"
               searchPlaceholder="Search records" exportName={isDmarc ? "dmarc-records" : "dns-records"} feedback={feedback} extraFilter={focusFilter} onShownChange={setShown} slashFocus

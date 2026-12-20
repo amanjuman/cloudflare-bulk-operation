@@ -18,6 +18,13 @@ uses Cloudflare's public API with credentials you provide.
   at once, quick add/delete by pattern, quick TXT, find and replace, edit or
   delete selected records, edit a record in its own row (pencil or
   double-click), or import a CSV.
+  **Copy to another domain** copies one domain's records to one or more
+  others: the old domain's name in values becomes the new one (including
+  Microsoft 365's dashed form, e.g. `a-com.mail.protection.outlook.com`),
+  extra `old → new` pairs can be added, every value can be edited, and
+  records that only belong to the old domain (ownership verification codes,
+  DKIM keys, Cloudflare Email Routing/Sending records) are left out unless
+  ticked. SPF and DMARC replace the new domain's own rather than doubling up.
   Everything is staged first: review it under Pending changes, see the
   preview, then apply with progress, pause/stop and retry of failures.
 - **DMARC:** load domains to see their DMARC records and which have none,
