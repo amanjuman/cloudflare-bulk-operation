@@ -14,7 +14,7 @@ import { ClonePanel } from "./ClonePanel";
 import { DmarcManagement } from "./DmarcManagement";
 import { AddRecordsPanel, DmarcPanel, EditSelectedPanel, FindReplacePanel, ImportCsvPanel, QuickChangePanel, QuickTxtPanel } from "./panels";
 
-type Props = { accounts: Account[]; credentials: Credentials; /** "dmarc" shows only DMARC records with the DMARC form open. */ mode?: "dns" | "dmarc" };
+type Props = { accounts: Account[]; credentials: Credentials; /** "dmarc" shows only DMARC records with the DMARC form open. */ mode?: "dns" | "dmarc" | "clone" };
 type PanelName = "add" | "quick" | "txt" | "edit" | "find" | "import" | "dmarc" | "clone";
 type EditKey = "name" | "content" | "ttl" | "proxied" | "priority";
 type RowEdit = { record: DnsRecord; focus: EditKey; name: string; content: string; ttl: string; priority: string; proxied: boolean; error?: string };
@@ -40,6 +40,8 @@ export const describeChange = (c: Change): { action: string; what: string; detai
 
 export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
   const isDmarc = mode === "dmarc";
+  const isClone = mode === "clone";
+  const loadLabel = isDmarc ? "Load DMARC" : isClone ? "Load these domains" : "Load records";
   const [domains, setDomains] = useState<Domain[] | null>(null);
   const [domainsError, setDomainsError] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -90,6 +92,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
       setSelected(new Set());
       setFocus("");
       if (isDmarc) setPanel("dmarc");
+      if (isClone) setPanel("clone");
       // Fold the picker away and bring the records into view, so the result of loading is visible.
       setPickerOpen(false);
       requestAnimationFrame(() => recordsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
@@ -101,7 +104,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
         setProgress(null);
       }
     }
-  }, [credentials, isDmarc]);
+  }, [credentials, isDmarc, isClone]);
 
   const cancelLoad = () => {
     abort.current?.abort();
@@ -278,9 +281,9 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
     <main>
       <div className="pagehead">
         <div className="grow">
-          <h1>{isDmarc ? "DMARC" : "DNS records"}</h1>
+          <h1>{isDmarc ? "DMARC" : isClone ? "Copy DNS to another domain" : "DNS records"}</h1>
           <p className="sub">
-            {isDmarc ? "Add or update the DMARC record of many domains at once · " : records ? `${recs.length} records across ${loaded.length} domains · ` : ""}
+            {isDmarc ? "Add or update the DMARC record of many domains at once · " : isClone ? "Copy every record of one domain to one or more others, with the domain name rewritten · " : records ? `${recs.length} records across ${loaded.length} domains · ` : ""}
             nothing is sent until you review and apply
           </p>
         </div>
@@ -298,7 +301,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             <button className="btn" disabled={loading} onClick={() => void loadRecords(loaded)}><Icon name="refresh" /> Reload</button>
           </div>
         ) : (<>
-        <div className="row"><strong className="grow">1. Pick domains ({picked.size} picked)</strong>
+        <div className="row"><strong className="grow">1. {isClone ? "Tick the domain to copy from and the new domain(s)" : "Pick domains"} ({picked.size} picked)</strong>
           {loading && progress ? (
             <>
               <span className="note" role="status">Loading {progress.done} of {progress.total} domains…</span>
@@ -306,7 +309,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
               <button className="btn" onClick={cancelLoad}>Cancel</button>
             </>
           ) : (
-            <button className="btn primary" disabled={picked.size === 0} onClick={() => void loadRecords(pickedZones)}><Icon name="download" /> {isDmarc ? "Load DMARC" : "Load records"} ({picked.size})</button>
+            <button className="btn primary" disabled={picked.size === 0} onClick={() => void loadRecords(pickedZones)}><Icon name="download" /> {loadLabel} ({picked.size})</button>
           )}
         </div>
         {domainsError ? <div className="alert" role="alert">{domainsError}</div> : domains === null ? <p className="sub">Loading domains…</p> : (
@@ -336,9 +339,11 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
         {recordsError && <div className="alert" role="alert"><strong>Could not load records.</strong><div className="m">{recordsError}</div></div>}
         {records === null ? (
           <div className="emptystate">
-            <span className="art"><Icon name={isDmarc ? "mail" : "table"} size={30} /></span>
+            <span className="art"><Icon name={isDmarc ? "mail" : isClone ? "copy" : "table"} size={30} /></span>
             <strong>{isDmarc ? "No DMARC loaded yet" : "No records loaded yet"}</strong>
-            <span>Tick the domains above and press {isDmarc ? "Load DMARC" : "Load records"}. Nothing changes until you review and apply.</span>
+            <span>{isClone
+              ? "Tick the old domain and the new domain(s) above, then press Load these domains. Add the new domain on Add domains first if it is not in Cloudflare yet."
+              : `Tick the domains above and press ${loadLabel}.`} Nothing changes until you review and apply.</span>
           </div>
         ) : (
           <>

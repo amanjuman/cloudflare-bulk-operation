@@ -154,6 +154,22 @@ describe("App", () => {
     window.location.hash = "";
   });
 
+  it("has its own menu entries for adding domains and copying DNS", async () => {
+    cloudflare([{ id: "a1", name: "Main" }]);
+    sessionStorage.setItem(KEY, JSON.stringify({ kind: "token", token: "tok" }));
+    sessionStorage.setItem("cfbm.permissionsOk", "1");
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("tab", { name: "Add domains" }));
+    expect(await screen.findByLabelText("Domains, one per line")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back to domains" }));
+    expect(await screen.findByRole("tab", { name: "Domains", selected: true })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Add domains" }));
+    expect(await screen.findByLabelText("Domains, one per line")).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Copy DNS" }));
+    expect(await screen.findByRole("heading", { name: "Copy DNS to another domain" })).toBeVisible();
+  });
+
   it("keeps the open tab in the address so a reload returns to it", async () => {
     cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken();

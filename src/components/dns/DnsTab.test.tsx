@@ -96,6 +96,17 @@ describe("DnsTab", () => {
     expect(writes).toEqual([`POST /api/zones/${Z2}/dns_records {"type":"TXT","name":"b.net","content":"site=b.net","ttl":1}`]);
   });
 
+  it("in Copy DNS mode, opens the copy form as soon as the domains are loaded", async () => {
+    cloudflare();
+    const user = userEvent.setup();
+    render(<DnsTab accounts={[A1]} credentials={creds} mode="clone" />);
+    await screen.findByText("a.com");
+    expect(screen.getByText(/Tick the domain to copy from and the new domain/)).toBeInTheDocument();
+    await user.click(screen.getAllByRole("checkbox", { name: "Select all shown" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Load these domains (2)" }));
+    expect(await screen.findByRole("region", { name: "Copy DNS to another domain" })).toBeInTheDocument();
+  });
+
   it("edits selected records, and shows a forced failure with Cloudflare's reason", async () => {
     const writes = cloudflare("/r3");
     const user = await loadBoth();

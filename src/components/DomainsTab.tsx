@@ -10,7 +10,13 @@ import { DataTable, type Column } from "./DataTable";
 import { RemoveDomains } from "./RemoveDomains";
 import { RunView } from "./RunView";
 
-type Props = { accounts: Account[]; credentials: Credentials };
+type Props = {
+  accounts: Account[];
+  credentials: Credentials;
+  /** Open straight into Add domains (its own menu entry). */
+  startAdding?: boolean;
+  onAddClosed?: () => void;
+};
 
 const PILL: Record<StatusGroup, string> = { active: "ok", pending: "warnp", other: "info" };
 type BulkAction = { label: string; verb: string; group: string; path: (zone: string) => string; body: Record<string, unknown> };
@@ -41,14 +47,14 @@ const COLUMNS: Column<Domain>[] = [
 ];
 
 
-export function DomainsTab({ accounts, credentials }: Props) {
+export function DomainsTab({ accounts, credentials, startAdding = false, onAddClosed }: Props) {
   const [load, setLoad] = useState(0);
   const [rows, setRows] = useState<Domain[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<"all" | StatusGroup>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [shown, setShown] = useState<Domain[]>([]);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startAdding);
   const [removing, setRemoving] = useState<Domain[] | null>(null);
   const [bulk, setBulk] = useState<{ action: Bulk; domains: Domain[] } | null>(null);
   const feedback = useFlash();
@@ -105,7 +111,7 @@ export function DomainsTab({ accounts, credentials }: Props) {
     return <RemoveDomains domains={removing} credentials={credentials} onClose={() => { setRemoving(null); setSelected(new Set()); reload(); }} />;
   }
   if (adding) {
-    return <AddDomains accounts={accounts} credentials={credentials} existing={existing} known={rows ?? []} onClose={() => { setAdding(false); reload(); }} />;
+    return <AddDomains accounts={accounts} credentials={credentials} existing={existing} known={rows ?? []} onClose={() => { setAdding(false); reload(); onAddClosed?.(); }} />;
   }
   if (bulk) {
     return (
@@ -136,6 +142,7 @@ export function DomainsTab({ accounts, credentials }: Props) {
           <h1>Domains</h1>
           <p className="sub">Every domain across {accounts.length === 1 ? accounts[0]!.name : `${accounts.length} accounts`}. Select some for bulk actions or removal. SSL/TLS settings have their own page in the menu.</p>
         </div>
+        <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> Add domains</button>
       </div>
       {error ? (
         <>
@@ -148,7 +155,6 @@ export function DomainsTab({ accounts, credentials }: Props) {
         <>
           <div className="row toolbar">
             <button className="btn" onClick={reload}>Refresh</button>
-            <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> Add domains</button>
           </div>
           <div className="panel empty">No domains in {accounts.length === 1 ? accounts[0]!.name : "these accounts"} yet.</div>
         </>
@@ -194,8 +200,7 @@ export function DomainsTab({ accounts, credentials }: Props) {
                   <button className="btn danger" onClick={() => setRemoving(rows!.filter((d) => selected.has(d.id)))}><Icon name="trash" /> Remove selected ({selected.size})</button>
                 </>
               )}
-              <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" /> Add domains</button>
-            </>
+              </>
           }
           summary={`${total} domains · ${counts.active} active · ${counts.pending} pending · ${counts.other} other`}
         />

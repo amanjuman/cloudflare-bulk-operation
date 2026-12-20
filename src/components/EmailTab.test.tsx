@@ -76,6 +76,17 @@ describe("EmailTab", () => {
     ]);
   });
 
+  it("skips domains that are already on in the preview, without asking Cloudflare", async () => {
+    const { previews } = cloudflare();
+    const user = await open();
+    await pick(user, "b.net");
+    await user.click(screen.getByRole("button", { name: "Preview onboarding for 1 domain" }));
+    const table = await screen.findByRole("table", { name: "Onboarding preview" });
+    expect(within(table).getByText("Already on: skipped")).toBeInTheDocument();
+    expect(previews).toEqual([]);
+    expect(screen.getByRole("button", { name: "Onboard 0 domains" })).toBeDisabled();
+  });
+
   it("can send from a subdomain of each domain instead", async () => {
     const { previews } = cloudflare();
     const user = await open();
@@ -93,6 +104,7 @@ describe("EmailTab", () => {
     await pick(user, "b.net");
     await user.click(screen.getByRole("button", { name: "Turn off for 1 domain" }));
     expect(screen.getByText(/removes Cloudflare's sending DNS records/)).toBeInTheDocument();
+    expect(screen.getByText(/mail sent from them through Cloudflare stops/)).toBeInTheDocument();
     expect(writes).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Turn off sending for 1 domain" }));
     expect(await screen.findByText(/Finished: 1 of 1/)).toBeInTheDocument();

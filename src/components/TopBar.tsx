@@ -3,14 +3,16 @@ import { timeLeft } from "../lib/lifetime";
 import type { Account } from "../lib/api";
 import { UsageMeter } from "./UsageMeter";
 
-export type Tab = "domains" | "dns" | "dmarc" | "ssl" | "redirects" | "email";
+export type Tab = "domains" | "add" | "dns" | "clone" | "dmarc" | "ssl" | "redirects" | "email";
 
 const icon = (d: ReactNode) => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
 );
 const TABS: [Tab, string, ReactNode][] = [
   ["domains", "Domains", icon(<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>)],
+  ["add", "Add domains", icon(<><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></>)],
   ["dns", "DNS", icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M9 4v16" /></>)],
+  ["clone", "Copy DNS", icon(<><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></>)],
   ["dmarc", "DMARC", icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>)],
   ["ssl", "SSL/TLS", icon(<><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>)],
   ["redirects", "Redirects", icon(<path d="M5 12h14M13 6l6 6-6 6" />)],

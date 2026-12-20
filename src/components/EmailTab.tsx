@@ -16,7 +16,7 @@ import { RunView } from "./RunView";
 type Props = { accounts: Account[]; credentials: Credentials };
 type Info = { sending: SendingDomain[]; dns?: string; problems?: string[] } | { error: string };
 type Row = { id: string; name: string; sending: string; from: string; dns: string; problems: string; account: string };
-type PreviewItem = { zone: Domain; name: string; records: DnsRecordLite[]; problems: string[]; blocked: boolean };
+type PreviewItem = { zone: Domain; name: string; records: DnsRecordLite[]; problems: string[]; blocked: boolean; already?: true };
 
 const AUTO_READ_MAX = 100;
 const SUBDOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;
@@ -117,6 +117,11 @@ export function EmailTab({ accounts, credentials }: Props) {
     const items: PreviewItem[] = [];
     await mapPool(targets.map((zone, i) => ({ zone, i })), 4, async ({ zone, i }) => {
       const name = nameFor(zone);
+      if (sendingOf(zone).some((s) => s.name === name)) {
+        items[i] = { zone, name, records: [], problems: [], blocked: false, already: true };
+        setPreviewing({ done: ++done, total: targets.length });
+        return;
+      }
       try {
         const p = await withRetry(() => previewSending(zone.id, name, credentials));
         items[i] = { zone, name, records: p.records, problems: previewNotes(p.errors), blocked: blocking(p.errors).length > 0 };
@@ -154,7 +159,7 @@ export function EmailTab({ accounts, credentials }: Props) {
   }
 
   if (preview) {
-    const go = preview.filter((p) => !p.blocked);
+    const go = preview.filter((p) => !p.blocked && !p.already);
     return (
       <main>
         <h1>Preview Email Sending onboarding</h1>
@@ -169,7 +174,7 @@ export function EmailTab({ accounts, credentials }: Props) {
                   <td className="m">{p.name}</td>
                   <td className="m wrap">{p.records.length ? p.records.map((r, i) => <div key={i} title={r.content}>{r.type} {r.name} {r.content.length > 60 ? `${r.content.slice(0, 57)}…` : r.content}</div>) : "—"}</td>
                   <td className="wrap">{p.problems.map((t, i) => <div key={i} className={p.blocked ? "warntext" : "note"}>{t}</div>)}</td>
-                  <td><span className={`pill ${p.blocked ? "bad" : "ok"}`}>{p.blocked ? "Skipped: fix this first" : "Will be onboarded"}</span></td>
+                  <td><span className={`pill ${p.blocked ? "bad" : p.already ? "info" : "ok"}`}>{p.blocked ? "Skipped: fix this first" : p.already ? "Already on: skipped" : "Will be onboarded"}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -195,7 +200,7 @@ export function EmailTab({ accounts, credentials }: Props) {
         <h1>{off ? "Turn off Email Sending" : "Add missing sending records"}</h1>
         <p className="sub">
           {off
-            ? "This disables sending and removes Cloudflare's sending DNS records (cf-bounce MX, SPF and DKIM) on these domains. Your other DNS records are not touched."
+            ? "This disables sending and removes Cloudflare's sending DNS records (cf-bounce MX, SPF and DKIM) on these domains, so mail sent from them through Cloudflare stops. Your other DNS records are not touched."
             : "Cloudflare adds the sending DNS records that are missing on these domains. Nothing else changes."}
         </p>
         <ul className="plainlist">{confirm.zones.map((z) => <li key={z.id}>{z.name} <span className="note m">{sendingOf(z).map((s) => s.name).join(", ")}</span></li>)}</ul>

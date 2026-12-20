@@ -55,6 +55,16 @@ describe("email sending", () => {
     expect(calls.some((c) => c.endsWith("/dns"))).toBe(false);
   });
 
+  it("treats an already-onboarded domain as fine: finds it and checks its DNS", async () => {
+    const calls = cf((method, path) => {
+      if (method === "POST" && path.endsWith("/email_sending")) return fail(409, 2009, "Subdomain already exists");
+      if (method === "GET" && path.endsWith("/email_sending")) return ok([{ id: SUB, name: "a.com", enabled: true }]);
+      return ok({ status: "ready", errors: [], records: [] });
+    });
+    expect(await onboard(Z, "a.com", { kind: "token", token: "t" })).toEqual({ status: "ready", problems: [] });
+    expect(calls).toEqual([`POST /api/zones/${Z}/email_sending`, `GET /api/zones/${Z}/email_sending`, `GET /api/zones/${Z}/email_sending/${SUB}/dns_status`]);
+  });
+
   it("throws Cloudflare's message when creating fails", async () => {
     cf(() => fail(403, 2067, "Wildcard Email Sending is not enabled for this account."));
     await expect(onboard(Z, "a.com", { kind: "token", token: "t" })).rejects.toThrow(/not enabled/);

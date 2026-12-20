@@ -68,6 +68,15 @@ export async function ensureDns(zone: string, id: string, credentials?: Credenti
 
 /** Onboards one domain (or subdomain) of a zone for Email Sending, then makes sure its DNS records are in place. */
 export async function onboard(zone: string, name: string, credentials?: Credentials): Promise<Outcome> {
-  const { result } = await apiFetch<SendingDomain>("POST", base(zone), { body: { name }, credentials });
-  return ensureDns(zone, sendingId(result), credentials);
+  let id: string;
+  try {
+    id = sendingId((await apiFetch<SendingDomain>("POST", base(zone), { body: { name }, credentials })).result);
+  } catch (e) {
+    // Already onboarded (for example from the dashboard): nothing to create, just check its records.
+    if (!(e instanceof ApiError && /already exists/i.test(e.cloudflareMessage))) throw e;
+    const found = (await listSending(zone, credentials)).find((s) => s.name === name);
+    if (!found) throw e;
+    id = sendingId(found);
+  }
+  return ensureDns(zone, id, credentials);
 }

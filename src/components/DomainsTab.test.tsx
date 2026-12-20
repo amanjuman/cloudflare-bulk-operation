@@ -26,6 +26,20 @@ const names = () => screen.getAllByRole("row").slice(1).map((r) => within(r).get
 afterEach(() => vi.unstubAllGlobals());
 
 describe("DomainsTab", () => {
+  it("has an Add domains button at the top of the page, and can open straight into it", async () => {
+    stub();
+    const user = userEvent.setup();
+    const { unmount } = render(<DomainsTab accounts={[A1]} credentials={creds} />);
+    await user.click(within(document.querySelector(".pagehead") as HTMLElement).getByRole("button", { name: "Add domains" }));
+    expect(screen.getByLabelText("Domains, one per line")).toBeInTheDocument();
+    unmount();
+    const onDone = vi.fn();
+    render(<DomainsTab accounts={[A1]} credentials={creds} startAdding onAddClosed={onDone} />);
+    expect(screen.getByLabelText("Domains, one per line")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back to domains" }));
+    expect(onDone).toHaveBeenCalled();
+  });
+
   it("lists every domain sorted by name with status, nameservers and account", async () => {
     stub();
     render(<DomainsTab accounts={[A1]} credentials={creds} />);
