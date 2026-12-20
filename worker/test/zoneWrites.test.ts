@@ -189,3 +189,46 @@ describe("Cloudflare DMARC Management", () => {
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+describe("Email Sending onboarding", () => {
+  const SUB = "3f1c2a90-5b6d-4e7f-8a9b-0c1d2e3f4a5b";
+  const base = `${CF}/zones/${ZONE}/email/sending/subdomains`;
+
+  it("lists sending domains", async () => {
+    const f = stubFetch();
+    expect((await send("GET", `/api/zones/${ZONE}/email_sending`)).status).toBe(200);
+    expect(sent(f)).toEqual({ url: base, method: "GET", body: undefined });
+  });
+
+  it.each([["preview", `${base}/preview`], ["", base]])("passes only the domain name to %s", async (path, url) => {
+    const f = stubFetch();
+    const r = await send("POST", `/api/zones/${ZONE}/email_sending${path ? `/${path}` : ""}`, { name: "Example.COM", extra: 1 });
+    expect(r.status).toBe(200);
+    expect(sent(f)).toEqual({ url, method: "POST", body: { name: "example.com" } });
+  });
+
+  it.each([[{ name: "not a domain" }], [{}], ["x"]])("rejects %j", async (body) => {
+    const f = stubFetch();
+    expect((await send("POST", `/api/zones/${ZONE}/email_sending`, body)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("reads DNS status, fixes DNS with no body, and turns sending off", async () => {
+    let f = stubFetch();
+    await send("GET", `/api/zones/${ZONE}/email_sending/${SUB}/dns_status`);
+    expect(sent(f)).toEqual({ url: `${base}/${SUB}/dns/status`, method: "GET", body: undefined });
+    f = stubFetch();
+    await send("POST", `/api/zones/${ZONE}/email_sending/${SUB}/dns`, { anything: 1 });
+    expect(sent(f)).toEqual({ url: `${base}/${SUB}/dns`, method: "POST", body: undefined });
+    f = stubFetch();
+    await send("DELETE", `/api/zones/${ZONE}/email_sending/${SUB}`);
+    expect(sent(f)).toEqual({ url: `${base}/${SUB}`, method: "DELETE", body: undefined });
+  });
+
+  it("refuses a sending domain id that is not a UUID", async () => {
+    const f = stubFetch();
+    expect((await send("DELETE", `/api/zones/${ZONE}/email_sending/..%2F..%2Fdns_records`)).status).toBe(400);
+    expect((await send("GET", `/api/zones/${ZONE}/email_sending/abc/dns_status`)).status).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+  });
+});

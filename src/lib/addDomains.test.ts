@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDomain, importDns, parseDomainList } from "./addDomains";
+import { addDomain, importDns, nameserverGroups, parseDomainList, usualPair } from "./addDomains";
 
 const ACC = "0123456789abcdef0123456789abcdef";
 const ZONE = "fedcba9876543210fedcba9876543210";
@@ -109,5 +109,27 @@ describe("importDns", () => {
     vi.stubGlobal("fetch", f);
     expect(await importDns(ZONE, creds, noSleep)).toEqual({ imported: 0 });
     expect(f.mock.calls.filter(([p]) => String(p).endsWith("/accept"))).toHaveLength(0);
+  });
+});
+
+describe("nameserver pairs", () => {
+  const d = (accountId: string, ns: string[]) => ({ accountId, nameservers: ns });
+  it("finds the pair most of an account's domains use, ignoring order and case", () => {
+    expect(usualPair([d("a", ["Kim.ns.cloudflare.com", "rita.ns.cloudflare.com"]), d("a", ["rita.ns.cloudflare.com", "kim.ns.cloudflare.com"]), d("a", ["x.ns.cloudflare.com", "y.ns.cloudflare.com"]), d("b", ["p.ns", "q.ns"]), d("b", ["p.ns", "q.ns"])], "a"))
+      .toEqual({ pair: ["kim.ns.cloudflare.com", "rita.ns.cloudflare.com"], count: 2, of: 3 });
+    expect(usualPair([], "a")).toBeNull();
+  });
+
+  it("groups added domains by pair, the usual or largest group first", () => {
+    const rows = [
+      { name: "one.com", nameservers: ["kim.ns.cloudflare.com", "rita.ns.cloudflare.com"] },
+      { name: "odd.com", nameservers: ["x.ns.cloudflare.com", "y.ns.cloudflare.com"] },
+      { name: "two.com", nameservers: ["rita.ns.cloudflare.com", "kim.ns.cloudflare.com"] },
+    ];
+    expect(nameserverGroups(rows, ["x.ns.cloudflare.com", "y.ns.cloudflare.com"])).toEqual([
+      { pair: ["x.ns.cloudflare.com", "y.ns.cloudflare.com"], domains: ["odd.com"], usual: true },
+      { pair: ["kim.ns.cloudflare.com", "rita.ns.cloudflare.com"], domains: ["one.com", "two.com"], usual: false },
+    ]);
+    expect(nameserverGroups(rows)[0]).toMatchObject({ domains: ["one.com", "two.com"], usual: true });
   });
 });

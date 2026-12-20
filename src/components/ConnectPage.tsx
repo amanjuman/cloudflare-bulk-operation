@@ -97,12 +97,18 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
                   {SCOPES.map((sc) => (
                     <label key={sc.id} className="scope">
                       <input type="checkbox" checked={scopes.includes(sc.id)} onChange={() => toggleScope(sc.id)} />{" "}
-                      <Icon name={sc.id === "dns" ? "table" : sc.id === "redirects" ? "arrow" : "lock"} />
+                      <Icon name={sc.id === "dns" ? "table" : sc.id === "redirects" ? "arrow" : sc.id === "email" ? "mail" : "lock"} />
                       <span><strong>{sc.title}</strong><small>{sc.detail}</small></span>
                     </label>
                   ))}
                 </fieldset>
                 <p className="note">Needs: {permissionsFor(scopes).join(", ")}.</p>
+                {scopes.includes("email") && (
+                  <p className="note">
+                    For a user token, check that <em>Account → Email Sending → Edit</em> is on Cloudflare's form and add it if not; the account token link
+                    fills it in.
+                  </p>
+                )}
                 <div className="lifetime">
                   <label className="f" htmlFor="cf-lifetime"><Icon name="clock" /> Token lifetime</label>
                   <select id="cf-lifetime" value={lifetime} onChange={(e) => setLifetime(e.target.value as Lifetime)}>{lifetimeOptions}</select>

@@ -71,6 +71,7 @@ describe("App", () => {
       "DNS: Edit",
       "Single Redirect: Edit",
       "Zone Settings: Edit",
+      "Email Sending: Edit",
     ]);
     for (const r of rows) expect(within(r).getByText("Found")).toBeInTheDocument();
     expect(screen.getByText(/nothing was changed/i)).toBeInTheDocument();
@@ -94,7 +95,7 @@ describe("App", () => {
 
     const before = f.mock.calls.length;
     await user.click(screen.getByRole("button", { name: "Check again" }));
-    await waitFor(() => expect(f.mock.calls.length).toBe(before + 4));
+    await waitFor(() => expect(f.mock.calls.length).toBe(before + 5));
     await user.click(await screen.findByRole("button", { name: "Continue anyway" }));
     expect(await screen.findByRole("tab", { name: "Domains" })).toBeInTheDocument();
   });
@@ -300,7 +301,7 @@ describe("App", () => {
     const drawer = screen.getByRole("dialog", { name: "Activity log" });
     expect(within(drawer).getByText("/api/accounts?page=1")).toBeInTheDocument();
     expect(within(drawer).getByText(`/api/zones/${ZONE}/dns_records?page=1`)).toBeInTheDocument();
-    expect(within(drawer).getAllByText("200")).toHaveLength(7);
+    expect(within(drawer).getAllByText("200")).toHaveLength(8);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Activity log" })).not.toBeInTheDocument();
   });
@@ -309,7 +310,7 @@ describe("App", () => {
     cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken();
     await user.click(await screen.findByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("7 / 1,200")).toBeInTheDocument();
+    expect(await screen.findByText("8 / 1,200")).toBeInTheDocument();
   });
 
   it("reconnects on load with stored credentials", async () => {

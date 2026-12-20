@@ -2,7 +2,7 @@ import { ApiError, apiFetch, type Account } from "./api";
 import type { Credentials } from "./credentials";
 
 export type PermStatus = "ok" | "missing" | "unchecked" | "error";
-export type PermResult = { permission: string; status: PermStatus; detail?: string };
+export type PermResult = { permission: string; status: PermStatus; detail?: string; /** Only some pages need it; missing it is not a problem. */ optional?: true };
 export type AccountPermissions = { account: Account; results: PermResult[] };
 
 /** Cloudflare's "you may not do this" answers: Authentication error, Unauthorized to access requested resource. */
@@ -34,6 +34,7 @@ export const USED_FOR: Record<string, string> = {
   "Zone: Edit": "Listing, adding and removing domains; pausing Cloudflare",
   "DNS: Edit": "DNS records, Quick TXT and DMARC",
   "Single Redirect: Edit": "Redirects (Redirect Rules)",
+  "Email Sending: Edit": "Email Sending page: onboarding domains to Cloudflare Email Sending (optional)",
   "Zone Settings: Edit": "SSL/TLS mode, Always Use HTTPS, HTTPS rewrites, minimum TLS, development mode, Cloudflare DMARC Management",
 };
 
@@ -72,10 +73,12 @@ export async function checkAccountPermissions(account: Account, credentials?: Cr
   results.push(fromProbe("DNS: Edit", await probe(`/api/zones/${zone}/dns_records?page=1`, credentials)));
   results.push(fromProbe("Single Redirect: Edit", await probe(`/api/zones/${zone}/redirects`, credentials, true)));
   results.push(fromProbe("Zone Settings: Edit", await probe(`/api/zones/${zone}/settings/ssl`, credentials)));
+  const email = fromProbe("Email Sending: Edit", await probe(`/api/zones/${zone}/email_sending`, credentials));
+  results.push({ ...email, optional: true, ...(email.status === "missing" ? { detail: "Not in this token. Only the Email Sending page needs it." } : {}) });
   return { account, results };
 }
 
 /** True when anything is missing or could not be checked because of an error. */
 export function needsAttention(list: AccountPermissions[]): boolean {
-  return list.some((a) => a.results.some((r) => r.status === "missing" || r.status === "error"));
+  return list.some((a) => a.results.some((r) => !r.optional && (r.status === "missing" || r.status === "error")));
 }

@@ -76,6 +76,7 @@ describe("token templates", () => {
         "4755a26eedb94da69e1066d98aa820be",
         "74e1036f577a48528b78d2413b40538d",
         "3030687196b94b638145a3953da2b699",
+        "5df633d6b41c42bcaf5b4a62b9d14b64",
       ].sort(),
     );
   });

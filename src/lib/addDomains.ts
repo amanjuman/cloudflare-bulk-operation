@@ -143,3 +143,31 @@ export async function acceptDnsScan(zoneId: string, credentials?: Credentials, s
   }
   return { imported };
 }
+
+const pairKey = (ns: string[]) => ns.map((n) => n.toLowerCase().replace(/\.$/, "")).sort();
+
+/** The nameserver pair most of an account's domains use (Cloudflare aims for one pair per account). */
+export function usualPair(domains: { accountId: string; nameservers: string[] }[], accountId: string): { pair: string[]; count: number; of: number } | null {
+  const mine = domains.filter((d) => d.accountId === accountId && d.nameservers.length);
+  const counts = new Map<string, number>();
+  for (const d of mine) {
+    const k = pairKey(d.nameservers).join(" ");
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const best = [...counts].sort((a, b) => b[1] - a[1])[0];
+  return best ? { pair: best[0].split(" "), count: best[1], of: mine.length } : null;
+}
+
+/** Added domains grouped by the pair Cloudflare gave them; the usual pair (or the biggest group) first. */
+export function nameserverGroups(rows: { name: string; nameservers: string[] }[], usual?: string[]): { pair: string[]; domains: string[]; usual: boolean }[] {
+  const groups = new Map<string, string[]>();
+  for (const r of rows) {
+    if (!r.nameservers.length) continue;
+    const k = pairKey(r.nameservers).join(" ");
+    groups.set(k, [...(groups.get(k) ?? []), r.name]);
+  }
+  const list = [...groups].map(([k, domains]) => ({ pair: k.split(" "), domains }));
+  const want = usual ? pairKey(usual).join(" ") : null;
+  list.sort((a, b) => Number(b.pair.join(" ") === want) - Number(a.pair.join(" ") === want) || b.domains.length - a.domains.length);
+  return list.map((g, i) => ({ ...g, usual: want ? g.pair.join(" ") === want : i === 0 }));
+}

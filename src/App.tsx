@@ -5,6 +5,7 @@ import { DomainsTab } from "./components/DomainsTab";
 import { DnsTab } from "./components/dns/DnsTab";
 import { RedirectsTab } from "./components/redirects/RedirectsTab";
 import { SslTab } from "./components/SslTab";
+import { EmailTab } from "./components/EmailTab";
 import { PermissionsPage } from "./components/PermissionsPage";
 import { TopBar, type Tab } from "./components/TopBar";
 import { clearActivity } from "./lib/activity";
@@ -26,7 +27,7 @@ const TIME_UP: ConnectError = {
 /** setTimeout cannot wait longer than this (about 24.8 days). */
 const MAX_WAIT = 2 ** 31 - 1;
 
-const TABS: Tab[] = ["domains", "dns", "dmarc", "ssl", "redirects"];
+const TABS: Tab[] = ["domains", "dns", "dmarc", "ssl", "redirects", "email"];
 const PERMS_OK = "cfbm.permissionsOk";
 const tabFromHash = (): Tab => {
   const t = window.location.hash.slice(1) as Tab;
@@ -155,6 +156,8 @@ export function App() {
             <DnsTab accounts={state.session.accounts} credentials={state.session.credentials} mode="dmarc" />
           ) : t === "ssl" ? (
             <SslTab accounts={state.session.accounts} credentials={state.session.credentials} />
+          ) : t === "email" ? (
+            <EmailTab accounts={state.session.accounts} credentials={state.session.credentials} />
           ) : (
             <RedirectsTab accounts={state.session.accounts} credentials={state.session.credentials} />
           )}

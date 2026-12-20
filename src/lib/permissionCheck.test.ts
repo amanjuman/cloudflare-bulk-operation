@@ -33,12 +33,27 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("checkAccountPermissions", () => {
+  it("checks Email Sending as optional: without it nothing needs attention", async () => {
+    route({
+      "/api/zones?": () => ok([{ id: ZONE, name: "example.com" }]),
+      [`/api/zones/${ZONE}/dns_records`]: () => ok([]),
+      [`/api/zones/${ZONE}/redirects`]: () => ok({ rules: [] }),
+      [`/api/zones/${ZONE}/settings/ssl`]: () => ok({ value: "full" }),
+      [`/api/zones/${ZONE}/email_sending`]: () => fail(403, 10000, "Authentication error"),
+    });
+    const r = await checkAccountPermissions(ACC, creds);
+    expect(r.results.find((x) => x.permission === "Email Sending: Edit")).toMatchObject({ status: "missing", optional: true });
+    expect(needsAttention([r])).toBe(false);
+    expect(USED_FOR["Email Sending: Edit"]).toMatch(/Email Sending/);
+  });
+
   it("marks everything found when every read-only check passes", async () => {
     const f = route({
       "/api/zones?": () => ok([{ id: ZONE, name: "example.com" }]),
       [`/api/zones/${ZONE}/dns_records`]: () => ok([]),
       [`/api/zones/${ZONE}/redirects`]: () => ok({ rules: [] }),
       [`/api/zones/${ZONE}/settings/ssl`]: () => ok({ value: "full" }),
+      [`/api/zones/${ZONE}/email_sending`]: () => ok([]),
     });
     const r = await checkAccountPermissions(ACC, creds);
     expect(byName(r)).toEqual({
@@ -47,10 +62,11 @@ describe("checkAccountPermissions", () => {
       "DNS: Edit": "ok",
       "Single Redirect: Edit": "ok",
       "Zone Settings: Edit": "ok",
+      "Email Sending: Edit": "ok",
     });
     expect(String(f.mock.calls[0]![0])).toBe(`/api/zones?account=${ACC.id}&page=1`);
-    expect(f).toHaveBeenCalledTimes(4);
-    expect(callsInWindow()).toBe(4);
+    expect(f).toHaveBeenCalledTimes(5);
+    expect(callsInWindow()).toBe(5);
     expect(needsAttention([r])).toBe(false);
   });
 

@@ -105,7 +105,7 @@ export function DomainsTab({ accounts, credentials }: Props) {
     return <RemoveDomains domains={removing} credentials={credentials} onClose={() => { setRemoving(null); setSelected(new Set()); reload(); }} />;
   }
   if (adding) {
-    return <AddDomains accounts={accounts} credentials={credentials} existing={existing} onClose={() => { setAdding(false); reload(); }} />;
+    return <AddDomains accounts={accounts} credentials={credentials} existing={existing} known={rows ?? []} onClose={() => { setAdding(false); reload(); }} />;
   }
   if (bulk) {
     return (

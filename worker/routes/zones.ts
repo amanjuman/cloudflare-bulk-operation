@@ -244,6 +244,27 @@ zone.patch("/dmarc_management", async (c) => {
   return cfFetch(c.get("creds"), "PATCH", `/zones/${c.get("zone")}/email/auth/dmarc-reports`, { body: { enabled: body.enabled } });
 });
 
+/** Cloudflare Email Sending onboarding. Only the domain name is passed on; sending ids must be UUIDs. */
+const SENDING = (z: string) => `/zones/${z}/email/sending/subdomains`;
+const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+
+zone.get("/email_sending", (c) => cfFetch(c.get("creds"), "GET", SENDING(c.get("zone"))));
+
+for (const [path, suffix] of [["/email_sending/preview", "/preview"], ["/email_sending", ""]] as const) {
+  zone.post(path, async (c) => {
+    const body = await readJson(c);
+    const name = typeof body?.name === "string" ? body.name.trim().toLowerCase() : "";
+    if (!DOMAIN.test(name)) return errorResponse(400, "invalid_name", "name must be a domain name");
+    return cfFetch(c.get("creds"), "POST", `${SENDING(c.get("zone"))}${suffix}`, { body: { name } });
+  });
+}
+
+zone.use("/email_sending/:sub/*", async (c, next) => (UUID.test(c.req.param("sub") ?? "") ? next() : errorResponse(400, "invalid_id", "invalid sending domain id")));
+zone.use("/email_sending/:sub", async (c, next) => (UUID.test(c.req.param("sub") ?? "") ? next() : errorResponse(400, "invalid_id", "invalid sending domain id")));
+zone.get("/email_sending/:sub/dns_status", (c) => cfFetch(c.get("creds"), "GET", `${SENDING(c.get("zone"))}/${c.req.param("sub")}/dns/status`));
+zone.post("/email_sending/:sub/dns", (c) => cfFetch(c.get("creds"), "POST", `${SENDING(c.get("zone"))}/${c.req.param("sub")}/dns`));
+zone.delete("/email_sending/:sub", (c) => cfFetch(c.get("creds"), "DELETE", `${SENDING(c.get("zone"))}/${c.req.param("sub")}`));
+
 zone.post("/dns_scan", (c) => cfFetch(c.get("creds"), "POST", `/zones/${c.get("zone")}/dns_records/scan/trigger`));
 
 zone.get("/dns_scan", (c) => {

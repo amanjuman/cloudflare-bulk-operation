@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { acceptDnsScan, addDomain, parseDomainList, triggerDnsScan, type Sleep } from "../lib/addDomains";
+import { acceptDnsScan, addDomain, nameserverGroups, parseDomainList, triggerDnsScan, usualPair, type Sleep } from "../lib/addDomains";
 import { ApiError, type Account } from "../lib/api";
 import type { Credentials } from "../lib/credentials";
 import { downloadText, toCsv } from "../lib/csv";
@@ -11,6 +11,8 @@ type Props = {
   credentials: Credentials;
   /** Names already loaded in the Domains tab; they are skipped instead of sent. */
   existing: Set<string>;
+  /** Domains already in Cloudflare, to tell which nameserver pair each account usually gets. */
+  known?: { accountId: string; nameservers: string[] }[];
   onClose: () => void;
   sleep?: Sleep;
 };
@@ -28,7 +30,7 @@ const PILL: Record<Row["result"], string> = {
 };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function AddDomains({ accounts, credentials, existing, onClose, sleep }: Props) {
+export function AddDomains({ accounts, credentials, existing, known = [], onClose, sleep }: Props) {
   const [text, setText] = useState("");
   const [accountId, setAccountId] = useState(accounts[0]!.id);
   const [scan, setScan] = useState(true);
@@ -41,6 +43,7 @@ export function AddDomains({ accounts, credentials, existing, onClose, sleep }: 
   const toAdd = parsed.entries.filter((e) => !e.exists);
   const skipped = parsed.entries.length - toAdd.length;
   const account = accounts.find((a) => a.id === accountId)!;
+  const usual = useMemo(() => usualPair(known, accountId), [known, accountId]);
 
   const summary = [
     `${toAdd.length} to add`,
@@ -108,7 +111,8 @@ export function AddDomains({ accounts, credentials, existing, onClose, sleep }: 
 
   if (rows) {
     const added = rows.filter((r) => r.result === "added");
-    const pairs = new Set(added.map((r) => r.nameservers.join(" and ")));
+    const groups = nameserverGroups(added, usual?.pair);
+    const oddOnes = new Set(groups.filter((g) => !g.usual).flatMap((g) => g.domains));
     const tableText = rows.map((r) => [r.name, r.error ? `${r.result}: ${r.error}` : r.result, r.nameservers[0] ?? "", r.nameservers[1] ?? "", r.dns].join("\t"));
     const nsOnly = added.map((r) => [r.name, ...r.nameservers].join("\t")).join("\n");
     const count = (k: Row["result"]) => rows.filter((r) => r.result === k).length;
@@ -126,9 +130,7 @@ export function AddDomains({ accounts, credentials, existing, onClose, sleep }: 
             : `Done: ${count("added")} added · ${count("already exists")} already existed · ${count("failed")} failed${count("stopped") ? ` · ${count("stopped")} stopped` : ""}.`}{" "}
           Next, set these nameservers at each domain's registrar.
         </p>
-        {pairs.size === 1 && added.length > 1 && (
-          <div className="panel"><strong>All added domains use {[...pairs][0]}.</strong></div>
-        )}
+        {!addingNow && added.length > 0 && <NameserverGroups groups={groups} known={!!usual} show={show} done={done} />}
         <div className="row toolbar">
           {running && <button className="btn danger" onClick={() => (stop.current = true)}>Stop</button>}
           <button className={`btn${done("table") ? " done" : ""}`} disabled={addingNow} onClick={async () =>
@@ -169,7 +171,7 @@ export function AddDomains({ accounts, credentials, existing, onClose, sleep }: 
                     <span className={`pill ${PILL[r.result]}`}>{r.result}</span>
                     {r.error && r.result === "failed" && <div className="note">{r.error}</div>}
                   </td>
-                  <td className="m">{r.nameservers[0] ?? ""}</td>
+                  <td className="m">{r.nameservers[0] ?? ""}{oddOnes.has(r.name) && !addingNow && <> <span className="pill warnp">different pair</span></>}</td>
                   <td className="m">{r.nameservers[1] ?? ""}</td>
                   <td>{r.dns}</td>
                 </tr>
@@ -197,6 +199,12 @@ export function AddDomains({ accounts, credentials, existing, onClose, sleep }: 
                 {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
             </>
+          )}
+          {usual && (
+            <p className="note">
+              {account.name} usually gets {usual.pair.join(" and ")} ({usual.count} of {plural(usual.of, "domain")}). Cloudflare gives new
+              domains the same pair where it can; any that get a different one are pointed out after adding.
+            </p>
           )}
           <label className="row check">
             <input type="checkbox" checked={scan} onChange={(e) => setScan(e.target.checked)} /> Import existing DNS records (Cloudflare's DNS scan)
@@ -227,5 +235,48 @@ export function AddDomains({ accounts, credentials, existing, onClose, sleep }: 
         </div>
       </div>
     </main>
+  );
+}
+
+type Flash = ReturnType<typeof useFlash>;
+/** Added domains grouped by nameserver pair, so each group can be set at the registrar in one go. */
+function NameserverGroups({ groups, known, show, done }: { groups: ReturnType<typeof nameserverGroups>; known: boolean; show: Flash["show"]; done: Flash["done"] }) {
+  const odd = groups.filter((g) => !g.usual).reduce((n, g) => n + g.domains.length, 0);
+  const copy = async (key: string, text: string, what: string) =>
+    (await copyText(text)) ? show(key, `Copied ${what}.`) : show(key, "Could not copy: your browser blocked the clipboard.", false);
+  return (
+    <section className="panel" aria-label="Nameserver groups">
+      <strong>
+        {groups.length === 1
+          ? `All added domains use ${groups[0]!.pair.join(" and ")}${known && !groups[0]!.usual ? ", which is not the pair your other domains use" : ""}.`
+          : `${plural(odd, "domain")} got a different pair than ${known ? "your other domains" : "the rest"}.`}
+      </strong>
+      {groups.length > 1 && (
+        <p className="note">
+          Cloudflare picks the pair and cannot be told to change it. It gives a different pair mostly when a domain was added to another Cloudflare account
+          before, or to avoid a clash. Set each group's pair at your registrar; Namecheap and most registrars can change nameservers for several selected
+          domains at once.
+        </p>
+      )}
+      <table>
+        <thead><tr><th>Nameservers</th><th>Domains</th><th /></tr></thead>
+        <tbody>
+          {groups.map((g, i) => (
+            <tr key={g.pair.join(" ")}>
+              <td className="m">{g.pair.map((n) => <div key={n}>{n}</div>)}{!g.usual && <span className="pill warnp">different pair</span>}</td>
+              <td className="wrap">{g.domains.join(", ")}</td>
+              <td className="row">
+                <button className={`btn${done(`gd${i}`) ? " done" : ""}`} onClick={() => void copy(`gd${i}`, g.domains.join("\n"), plural(g.domains.length, "domain name"))}>
+                  {done(`gd${i}`) ? "✓ Copied" : `Copy domain names (${g.domains.length})`}
+                </button>
+                <button className={`btn${done(`gn${i}`) ? " done" : ""}`} onClick={() => void copy(`gn${i}`, g.pair.join("\n"), "the nameservers")}>
+                  {done(`gn${i}`) ? "✓ Copied" : "Copy nameservers"}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }

@@ -24,7 +24,7 @@ const BASE = {
   accountIds: ["c1fde68c7bcc44588cbb6ddbc16d6480", "e6d2666161e84845a636613608cee8d5"],
 };
 
-export type Scope = "dns" | "redirects" | "settings";
+export type Scope = "dns" | "redirects" | "settings" | "email";
 /** Optional groups of operations a token can be made for. */
 export const SCOPES: { id: Scope; title: string; detail: string; permissions: string[]; userKeys: Key[]; accountIds: string[] }[] = [
   { id: "dns", title: "DNS records & DMARC records", detail: "Add, edit and delete records, Quick TXT, DMARC", permissions: ["DNS: Edit"],
@@ -34,6 +34,10 @@ export const SCOPES: { id: Scope; title: string; detail: string; permissions: st
     userKeys: [{ key: "single_redirect", type: "edit" }, { key: "dynamic_url_redirects", type: "edit" }], accountIds: ["74e1036f577a48528b78d2413b40538d"] },
   { id: "settings", title: "SSL/TLS & DMARC Management", detail: "SSL/TLS mode, HTTPS, TLS version, Cloudflare DMARC Management", permissions: ["Zone Settings: Edit"],
     userKeys: [{ key: "zone_settings", type: "edit" }], accountIds: ["3030687196b94b638145a3953da2b699"] },
+  // ID read from the account permission group list on 2026-12-20. No documented short key for user
+  // templates; the dashboard silently drops it if this guess is wrong, and the connect page says to add it by hand.
+  { id: "email", title: "Email Sending onboarding", detail: "Onboard domains to Cloudflare Email Sending (does not send mail)", permissions: ["Email Sending: Edit"],
+    userKeys: [{ key: "email_sending", type: "edit" }], accountIds: ["5df633d6b41c42bcaf5b4a62b9d14b64"] },
 ];
 export const ALL_SCOPES: Scope[] = SCOPES.map((s) => s.id);
 

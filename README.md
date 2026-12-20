@@ -12,7 +12,10 @@ uses Cloudflare's public API with credentials you provide.
 - **Domains:** list every domain across all your accounts with status,
   nameservers, plan and account; search, filter, sort, group; copy
   nameservers; export CSV or Excel. Add domains in bulk (paste a list) and
-  get their nameservers, optionally importing existing DNS records. Pause,
+  get their nameservers, optionally importing existing DNS records. The
+  account's usual nameserver pair is shown, and added domains are grouped by
+  the pair Cloudflare gave them, with any that differ flagged, so each group
+  can be set at the registrar in one go. Pause,
   unpause, development mode on/off, and remove (with a typed confirmation).
 - **DNS:** pick domains, load their records, then add records to all of them
   at once, quick add/delete by pattern, quick TXT, find and replace, edit or
@@ -33,6 +36,13 @@ uses Cloudflare's public API with credentials you provide.
   report addresses already there (such as Cloudflare DMARC Management) are
   kept by default. Cloudflare DMARC Management can be turned on or off for
   the loaded domains, with each domain's status shown.
+- **Email Sending:** onboard many domains (or a subdomain of each, e.g.
+  `mail.`) to Cloudflare Email Sending. Each domain's status is shown; a
+  preview runs Cloudflare's own dry run, lists the DNS records it uses and
+  skips domains that need manual cleanup first (e.g. an MX record of another
+  mail provider). Onboarding adds the missing records; sending can be turned
+  off again. This does not send mail and is separate from Email Routing.
+  Needs the optional Email Sending: Edit permission.
 - **SSL/TLS:** every domain's SSL/TLS mode, Always Use HTTPS, Automatic HTTPS
   Rewrites and minimum TLS version in one table; change any of them on the
   selected domains. The preview lists only real changes (current → new).
@@ -57,6 +67,7 @@ app's connect page, which open Cloudflare's form already filled in.
 | Zone → DNS | Edit | DNS records, DMARC, and the DNS import when adding domains |
 | Zone → Single Redirect | Edit | redirects |
 | Zone → Zone Settings | Edit | SSL/TLS settings, development mode, Cloudflare DMARC Management |
+| Account → Email Sending | Edit | Optional: the Email Sending page |
 
 A **user token** (from your profile) can cover several accounts at once; an
 **account token** covers one account. After connecting, the app checks each

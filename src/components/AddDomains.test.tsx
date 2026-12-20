@@ -18,7 +18,8 @@ function cloudflare() {
       const { name } = JSON.parse(String(init.body));
       created.push(name);
       if (name === "taken.com") return fail(400, 1061, "taken.com already exists");
-      return ok({ id: `z-${name}`, name, status: "pending", name_servers: ["kim.ns.cloudflare.com", "rita.ns.cloudflare.com"] });
+      const ns = name === "odd.com" ? ["ada.ns.cloudflare.com", "bob.ns.cloudflare.com"] : ["kim.ns.cloudflare.com", "rita.ns.cloudflare.com"];
+      return ok({ id: `z-${name}`, name, status: "pending", name_servers: ns });
     }
     if (path.includes("/dns_scan?")) return ok([{ type: "A", name: "x", content: "192.0.2.1" }], { page: 1, per_page: 100, count: 1, total_count: 1 });
     return ok({});
@@ -38,6 +39,22 @@ const setup = (props: Partial<Parameters<typeof AddDomains>[0]> = {}) => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("AddDomains", () => {
+  it("says which nameservers the account usually gets, and groups added domains by pair, flagging the odd ones", async () => {
+    cloudflare();
+    const known = [{ accountId: A1.id, nameservers: ["kim.ns.cloudflare.com", "rita.ns.cloudflare.com"] }];
+    const { user } = setup({ known });
+    expect(screen.getByText(/usually gets kim\.ns\.cloudflare\.com and rita\.ns\.cloudflare\.com/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Domains, one per line"), "one.com\nodd.com\ntwo.com");
+    await user.click(screen.getByRole("button", { name: "Add 3 domains to Main" }));
+    const groups = await screen.findByRole("region", { name: "Nameserver groups" });
+    expect(within(groups).getByText(/1 domain got a different pair/)).toBeInTheDocument();
+    expect(within(groups).getByText("one.com, two.com")).toBeInTheDocument();
+    expect(within(groups).getByText("odd.com")).toBeInTheDocument();
+    expect(within(groups).getAllByRole("button", { name: /Copy domain names/ })).toHaveLength(2);
+    const odd = screen.getAllByRole("row").find((r) => within(r).queryByText("odd.com") && r.closest("table"))!;
+    expect(within(odd).getByText("different pair")).toBeInTheDocument();
+  });
+
   it("previews the tidied list and sends nothing until the add button is pressed", async () => {
     const { f } = cloudflare();
     const { user } = setup();
