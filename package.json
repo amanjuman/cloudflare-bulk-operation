@@ -1,8 +1,31 @@
 {
   "name": "cf-bulk-manager",
   "version": "0.1.0",
-  "directories": {
-    "doc": "docs"
+  "description": "Manage many Cloudflare domains at once from your browser: bulk add domains, DNS, copy DNS between domains, TXT/SPF fixes, DMARC, SSL/TLS, redirects and Email Sending onboarding. Runs on Cloudflare Workers.",
+  "keywords": [
+    "cloudflare",
+    "cloudflare-workers",
+    "cloudflare-api",
+    "dns",
+    "bulk",
+    "dns-management",
+    "dmarc",
+    "spf",
+    "ssl",
+    "redirects",
+    "email-sending",
+    "domains",
+    "react",
+    "hono",
+    "vite"
+  ],
+  "homepage": "https://github.com/amanjuman/cloudflare-bulk-operation#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amanjuman/cloudflare-bulk-operation.git"
+  },
+  "bugs": {
+    "url": "https://github.com/amanjuman/cloudflare-bulk-operation/issues"
   },
   "scripts": {
     "dev": "vite",
@@ -13,7 +36,6 @@
     "deploy": "npm run build && wrangler deploy"
   },
   "license": "MIT",
-  "description": "Manage many Cloudflare domains at once: bulk add, DNS and redirects.",
   "dependencies": {
     "hono": "^5.0.3",
     "react": "^19.3.1",
@@ -39,5 +61,15 @@
   "type": "module",
   "engines": {
     "node": ">=22.19.0"
+  },
+  "cloudflare": {
+    "label": "CF Bulk Manager",
+    "products": [
+      "Workers"
+    ],
+    "categories": [
+      "developer-tools"
+    ],
+    "docs_url": "https://github.com/amanjuman/cloudflare-bulk-operation#readme"
   }
 }

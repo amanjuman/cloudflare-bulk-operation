@@ -1,11 +1,27 @@
 # CF Bulk Manager
 
-Manage many Cloudflare domains at once from your browser: add domains in bulk
-and get their nameservers, bulk-edit DNS records, and set up redirects with
-Redirect Rules.
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/amanjuman/cloudflare-bulk-operation)
+[![Tests](https://github.com/amanjuman/cloudflare-bulk-operation/actions/workflows/ci.yml/badge.svg)](https://github.com/amanjuman/cloudflare-bulk-operation/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
 
-**Not made by or affiliated with Cloudflare.** It is an open-source tool that
-uses Cloudflare's public API with credentials you provide.
+Manage many Cloudflare domains at once, from your browser. Add domains in
+bulk, edit DNS across hundreds of domains, copy one domain's DNS to another,
+fix TXT and SPF records, roll out DMARC, change SSL/TLS settings, set up
+redirects and onboard domains to Cloudflare Email Sending, all with a
+preview before anything changes.
+
+It is a small open-source web app that runs on Cloudflare Workers (free plan
+is enough). You connect with your own Cloudflare API token; there is no
+database, no sign-up and no tracking.
+
+**Not made by or affiliated with Cloudflare.** It uses Cloudflare's public
+API with credentials you provide.
+
+![Connect page](.github/screenshots/connect.png)
+
+| Domains | Copy DNS to another domain |
+| --- | --- |
+| ![Domains](.github/screenshots/domains.png) | ![Copy DNS](.github/screenshots/copy-dns.png) |
 
 ## What it does
 
@@ -104,11 +120,21 @@ to edit that token.
 
 ## Deploy your own copy
 
-You need Node.js 22.19 or newer (Wrangler requires it) and a free Cloudflare account.
+### One click
+
+Press **Deploy to Cloudflare** at the top of this page. Cloudflare copies this
+repository to your GitHub or GitLab account, builds it and deploys it as a
+Worker in your Cloudflare account. Future pushes to your copy deploy
+automatically. Nothing needs configuring: there are no secrets or
+environment variables.
+
+### From the command line
+
+You need Node.js 22.19 or newer and a free Cloudflare account.
 
 ```sh
-git clone <this repository>
-cd cf-bulk-manager
+git clone https://github.com/amanjuman/cloudflare-bulk-operation.git
+cd cloudflare-bulk-operation
 npm install
 npx wrangler login
 npm run deploy
@@ -118,7 +144,13 @@ Or, without `wrangler login`, set `CLOUDFLARE_API_TOKEN` (a token with
 "Workers Scripts: Edit") and `CLOUDFLARE_ACCOUNT_ID` in the environment
 before `npm run deploy`.
 
-Wrangler prints the address of your copy. Nothing else needs configuring.
+Wrangler prints the address of your copy, e.g.
+`https://cf-bulk-manager.<your-subdomain>.workers.dev`. To use your own
+domain, add a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+to the Worker in the Cloudflare dashboard.
+
+To update later: `git pull && npm install && npm run deploy` (one-click
+copies update when you sync your repository).
 
 ## Develop
 
@@ -131,6 +163,20 @@ npm run build && npm run preview   # the production build, locally
 ```
 
 Tests use a mocked Cloudflare API only; they never call the real API.
+
+Built with React and Vite for the page and Hono for the Worker
+(`worker/`), which only passes calls through to `api.cloudflare.com`.
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `npm run typecheck` and
+`npm test` before opening a pull request, and add tests for new behaviour.
+
+## Security
+
+If you find a security problem, please report it privately through
+[GitHub's security advisories](https://github.com/amanjuman/cloudflare-bulk-operation/security/advisories/new)
+rather than in a public issue.
 
 ## Licence
 
