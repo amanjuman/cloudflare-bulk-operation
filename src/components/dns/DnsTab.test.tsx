@@ -107,6 +107,23 @@ describe("DnsTab", () => {
     expect(await screen.findByRole("region", { name: "Copy DNS to another domain" })).toBeInTheDocument();
   });
 
+  it("in TXT & SPF check mode, lists problems after loading and fixes the ticked ones after a preview", async () => {
+    const writes = cloudflare();
+    const user = userEvent.setup();
+    render(<DnsTab accounts={[A1]} credentials={creds} mode="txtcheck" />);
+    await screen.findByText("a.com");
+    await user.click(screen.getAllByRole("checkbox", { name: "Select all shown" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Check these domains (2)" }));
+    const panel = await screen.findByRole("region", { name: "TXT & SPF check" });
+    expect(within(panel).getByText("Not in quotes")).toBeInTheDocument();
+    expect(within(panel).getByText('"hello"')).toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Stage 1 fix" }));
+    await user.click(screen.getByRole("button", { name: "Preview and apply" }));
+    await user.click(screen.getByRole("button", { name: "Apply 1 change" }));
+    expect(await screen.findByText(/Finished: 1 of 1/)).toBeInTheDocument();
+    expect(writes).toEqual([`PATCH /api/zones/${Z1}/dns_records/r2 {"type":"TXT","content":"\\"hello\\""}`]);
+  });
+
   it("edits selected records, and shows a forced failure with Cloudflare's reason", async () => {
     const writes = cloudflare("/r3");
     const user = await loadBoth();

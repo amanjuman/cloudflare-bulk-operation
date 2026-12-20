@@ -9,7 +9,7 @@ import { Icon, Spinner, type IconName } from "./icons";
 
 const FEATURES: [IconName, string, string][] = [
   ["globe", "Domains", "Add many at once, check they share the same nameservers, pause or remove"],
-  ["table", "DNS", "Edit records across domains, or copy one domain's DNS to another"],
+  ["table", "DNS", "Edit records across domains, copy one domain's DNS to another, fix TXT and SPF records"],
   ["mail", "DMARC", "DMARC records and Cloudflare DMARC reports"],
   ["lock", "SSL/TLS", "Encryption mode, Always HTTPS, minimum TLS"],
   ["arrow", "Redirects", "Redirect Rules for many domains: whole domain, www, custom"],

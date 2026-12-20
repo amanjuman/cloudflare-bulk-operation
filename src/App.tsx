@@ -27,7 +27,7 @@ const TIME_UP: ConnectError = {
 /** setTimeout cannot wait longer than this (about 24.8 days). */
 const MAX_WAIT = 2 ** 31 - 1;
 
-const TABS: Tab[] = ["domains", "add", "dns", "clone", "dmarc", "ssl", "redirects", "email"];
+const TABS: Tab[] = ["domains", "add", "dns", "clone", "txtcheck", "dmarc", "ssl", "redirects", "email"];
 const PERMS_OK = "cfbm.permissionsOk";
 const tabFromHash = (): Tab => {
   const t = window.location.hash.slice(1) as Tab;
@@ -152,6 +152,8 @@ export function App() {
             <DomainsTab accounts={state.session.accounts} credentials={state.session.credentials} />
           ) : t === "add" ? (
             <DomainsTab accounts={state.session.accounts} credentials={state.session.credentials} startAdding onAddClosed={() => { openTab("domains"); setVisited((v) => { const n = new Set(v); n.delete("add"); return n; }); }} />
+          ) : t === "txtcheck" ? (
+            <DnsTab accounts={state.session.accounts} credentials={state.session.credentials} mode="txtcheck" />
           ) : t === "clone" ? (
             <DnsTab accounts={state.session.accounts} credentials={state.session.credentials} mode="clone" />
           ) : t === "dns" ? (

@@ -30,6 +30,15 @@ uses Cloudflare's public API with credentials you provide.
   ticked. SPF and DMARC replace the new domain's own rather than doubling up.
   Everything is staged first: review it under Pending changes, see the
   preview, then apply with progress, pause/stop and retry of failures.
+- **TXT & SPF check:** load domains and get a list of TXT problems with
+  ready fixes: values not in quotes (Cloudflare now expects them; values
+  over 255 characters, such as DKIM keys, are split into quoted parts),
+  several SPF records on one name merged into one, several DMARC records
+  reduced to one, identical duplicates removed. Warnings (not changed
+  automatically): SPF ending in +all, SPF without an ending rule, ptr, more
+  than 10 DNS lookups, and a DMARC record outside `_dmarc`. Different TXT
+  records are never merged into one: receivers would read them as a single
+  joined value.
 - **DMARC:** load domains to see their DMARC records and which have none,
   then set policy, report addresses (`{domain}` becomes each domain) and
   alignment for all of them. Existing records can be replaced or left alone;

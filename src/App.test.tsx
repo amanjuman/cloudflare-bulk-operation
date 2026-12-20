@@ -168,6 +168,8 @@ describe("App", () => {
     expect(await screen.findByLabelText("Domains, one per line")).toBeVisible();
     await user.click(screen.getByRole("tab", { name: "Copy DNS" }));
     expect(await screen.findByRole("heading", { name: "Copy DNS to another domain" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "TXT & SPF check" }));
+    expect(await screen.findByRole("heading", { name: "TXT & SPF check" })).toBeVisible();
   });
 
   it("keeps the open tab in the address so a reload returns to it", async () => {

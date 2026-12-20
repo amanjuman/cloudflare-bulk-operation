@@ -11,11 +11,12 @@ import { useRunner } from "../../lib/useRunner";
 import { DataTable, type Column } from "../DataTable";
 import { RunView } from "../RunView";
 import { ClonePanel } from "./ClonePanel";
+import { TxtCheckPanel } from "./TxtCheckPanel";
 import { DmarcManagement } from "./DmarcManagement";
 import { AddRecordsPanel, DmarcPanel, EditSelectedPanel, FindReplacePanel, ImportCsvPanel, QuickChangePanel, QuickTxtPanel } from "./panels";
 
-type Props = { accounts: Account[]; credentials: Credentials; /** "dmarc" shows only DMARC records with the DMARC form open. */ mode?: "dns" | "dmarc" | "clone" };
-type PanelName = "add" | "quick" | "txt" | "edit" | "find" | "import" | "dmarc" | "clone";
+type Props = { accounts: Account[]; credentials: Credentials; /** "dmarc" shows only DMARC records with the DMARC form open. */ mode?: "dns" | "dmarc" | "clone" | "txtcheck" };
+type PanelName = "add" | "quick" | "txt" | "edit" | "find" | "import" | "dmarc" | "clone" | "txtcheck";
 type EditKey = "name" | "content" | "ttl" | "proxied" | "priority";
 type RowEdit = { record: DnsRecord; focus: EditKey; name: string; content: string; ttl: string; priority: string; proxied: boolean; error?: string };
 const EDIT_KEYS = new Set<string>(["name", "content", "ttl", "proxied", "priority"]);
@@ -41,7 +42,8 @@ export const describeChange = (c: Change): { action: string; what: string; detai
 export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
   const isDmarc = mode === "dmarc";
   const isClone = mode === "clone";
-  const loadLabel = isDmarc ? "Load DMARC" : isClone ? "Load these domains" : "Load records";
+  const isCheck = mode === "txtcheck";
+  const loadLabel = isDmarc ? "Load DMARC" : isClone ? "Load these domains" : isCheck ? "Check these domains" : "Load records";
   const [domains, setDomains] = useState<Domain[] | null>(null);
   const [domainsError, setDomainsError] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -93,6 +95,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
       setFocus("");
       if (isDmarc) setPanel("dmarc");
       if (isClone) setPanel("clone");
+      if (isCheck) setPanel("txtcheck");
       // Fold the picker away and bring the records into view, so the result of loading is visible.
       setPickerOpen(false);
       requestAnimationFrame(() => recordsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
@@ -104,7 +107,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
         setProgress(null);
       }
     }
-  }, [credentials, isDmarc, isClone]);
+  }, [credentials, isDmarc, isClone, isCheck]);
 
   const cancelLoad = () => {
     abort.current?.abort();
@@ -281,9 +284,9 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
     <main>
       <div className="pagehead">
         <div className="grow">
-          <h1>{isDmarc ? "DMARC" : isClone ? "Copy DNS to another domain" : "DNS records"}</h1>
+          <h1>{isDmarc ? "DMARC" : isClone ? "Copy DNS to another domain" : isCheck ? "TXT & SPF check" : "DNS records"}</h1>
           <p className="sub">
-            {isDmarc ? "Add or update the DMARC record of many domains at once · " : isClone ? "Copy every record of one domain to one or more others, with the domain name rewritten · " : records ? `${recs.length} records across ${loaded.length} domains · ` : ""}
+            {isDmarc ? "Add or update the DMARC record of many domains at once · " : isClone ? "Copy every record of one domain to one or more others, with the domain name rewritten · " : isCheck ? "Find and fix TXT records: missing quotes, several SPF or DMARC records, duplicates, risky SPF · " : records ? `${recs.length} records across ${loaded.length} domains · ` : ""}
             nothing is sent until you review and apply
           </p>
         </div>
@@ -301,7 +304,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             <button className="btn" disabled={loading} onClick={() => void loadRecords(loaded)}><Icon name="refresh" /> Reload</button>
           </div>
         ) : (<>
-        <div className="row"><strong className="grow">1. {isClone ? "Tick the domain to copy from and the new domain(s)" : "Pick domains"} ({picked.size} picked)</strong>
+        <div className="row"><strong className="grow">1. {isClone ? "Tick the domain to copy from and the new domain(s)" : isCheck ? "Pick the domains to check" : "Pick domains"} ({picked.size} picked)</strong>
           {loading && progress ? (
             <>
               <span className="note" role="status">Loading {progress.done} of {progress.total} domains…</span>
@@ -375,6 +378,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             {panel === "txt" && <QuickTxtPanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "edit" && <EditSelectedPanel selected={selectedRecords} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "find" && <FindReplacePanel records={shown} onStage={stage} onSelect={(ids) => setSelected(new Set(ids))} onClose={() => setPanel(null)} />}
+            {panel === "txtcheck" && <TxtCheckPanel records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "clone" && <ClonePanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "import" && <ImportCsvPanel zones={loaded} allZones={(domains ?? []).map(({ id, name }) => ({ id, name }))} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             <DataTable rows={tableRecs} columns={RECORD_COLUMNS} rowId={(r) => r.id} selected={selected} onSelected={setSelected} noun="record"
