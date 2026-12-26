@@ -1,4 +1,4 @@
-/** How long a token should live; the app signs out at that time and says what to set on Cloudflare. */
+/** How long the app keeps the credentials before signing out by itself. */
 export type Lifetime = "1h" | "1d" | "7d" | "30d" | "none";
 
 const HOUR = 3_600_000;
@@ -16,17 +16,6 @@ export const signOutAt = (l: Lifetime, now = Date.now()): number | undefined => 
   const d = ms(l);
   return d === undefined ? undefined : now + d;
 };
-
-/**
- * Cloudflare sets a token's expiry by date, so the date to enter is the day after the time runs
- * out: the token never stops working before the app has signed out.
- */
-export function cloudflareEndDate(l: Lifetime, now = Date.now()): Date | undefined {
-  const end = signOutAt(l, now);
-  if (end === undefined) return undefined;
-  const d = new Date(end);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
-}
 
 export function timeLeft(at: number, now = Date.now()): string {
   const left = at - now;

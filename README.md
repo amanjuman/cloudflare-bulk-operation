@@ -158,7 +158,7 @@ Or, without `wrangler login`, set `CLOUDFLARE_API_TOKEN` (a token with
 before `npm run deploy`.
 
 Wrangler prints the address of your copy, e.g.
-`https://cf-bulk-manager.<your-subdomain>.workers.dev`. To use your own
+`https://cloudflare-bulk-operation.<your-subdomain>.workers.dev`. To use your own
 domain, add a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 to the Worker in the Cloudflare dashboard.
 

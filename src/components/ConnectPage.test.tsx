@@ -59,14 +59,11 @@ describe("ConnectPage", () => {
     expect(screen.getByText(/Needs:/)).not.toHaveTextContent("Single Redirect");
   });
 
-  it("says which expiry to set on Cloudflare for the chosen token lifetime", async () => {
-    const user = userEvent.setup();
+  it("has no token lifetime picker, only a note that expiry is set on Cloudflare's form", () => {
     render(<ConnectPage onConnected={vi.fn()} />);
-    await user.selectOptions(screen.getByLabelText("Token lifetime"), "7d");
-    expect(screen.getByText(/On Cloudflare's form, set the expiry/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Sign out after")).toHaveValue("7d");
-    await user.selectOptions(screen.getByLabelText("Token lifetime"), "none");
-    expect(screen.queryByText(/On Cloudflare's form, set the expiry/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Token lifetime")).not.toBeInTheDocument();
+    expect(screen.getByText(/Cloudflare's form cannot be pre-filled with an expiry/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Sign out after")).toBeInTheDocument();
   });
 
   it("starts with Remember on this device unticked", () => {

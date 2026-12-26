@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "cf-bulk-manager",
+  "name": "cloudflare-bulk-operation",
   "compatibility_date": "2026-12-18",
   "main": "./worker/index.ts",
   "assets": {
