@@ -36,17 +36,21 @@ API with credentials you provide.
 - **DNS:** pick domains, load their records, then add records to all of them
   at once, quick add/delete by pattern, quick TXT, find and replace, edit or
   delete selected records, edit a record in its own row (pencil or
-  double-click), or import a CSV.
-  **Copy DNS** copies one domain's records to as many others as you like,
-  in one form: pick the domain to copy from, tick the records, paste the
-  domains to copy to (one per line), review, apply. The old domain's name in values becomes the new one (including
-  Microsoft 365's dashed form, e.g. `a-com.mail.protection.outlook.com`),
-  extra `old → new` pairs can be added, every value can be edited, and
-  records that only belong to the old domain (ownership verification codes,
-  DKIM keys, Cloudflare Email Routing/Sending records) are left out unless
-  ticked. SPF and DMARC replace the new domain's own rather than doubling up.
-  Everything is staged first: review it under Pending changes, see the
-  preview, then apply with progress, pause/stop and retry of failures.
+  double-click), or import a CSV. Changes are staged first: review them
+  under Pending changes, see the preview, then apply with progress,
+  pause/stop and retry of failures.
+- **Copy DNS:** copy one domain's records to as many others as you like, in
+  one form: pick the domain to copy from, tick the records, paste the
+  domains to copy to (one per line), then review and apply. Names that are
+  not in your Cloudflare account are listed and left out. The old domain's
+  name in values becomes the new one (including Microsoft 365's dashed form,
+  e.g. `a-com.mail.protection.outlook.com`), extra `old → new` pairs can be
+  added, every value can be edited, and records that only belong to the old
+  domain (ownership verification codes, DKIM keys, Cloudflare Email
+  Routing/Sending records) are left out unless ticked. SPF and DMARC replace
+  the new domain's own rather than doubling up. The DNS page's **Copy to
+  other domains** button opens the same form, copying only the records you
+  selected. Nothing is sent until you press Apply on the preview page.
 - **TXT & SPF check:** load domains and get a list of TXT problems with
   ready fixes: values not in quotes (Cloudflare now expects them; values
   over 255 characters, such as DKIM keys, are split into quoted parts),
