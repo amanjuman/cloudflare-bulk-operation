@@ -40,7 +40,7 @@ API with credentials you provide.
   under Pending changes, see the preview, then apply with progress,
   pause/stop and retry of failures.
 - **Copy DNS:** copy one domain's records to as many others as you like, in
-  one form: pick the domain to copy from, tick the records, paste the
+  one form: search for the domain to copy from, tick the records, paste the
   domains to copy to (one per line), then review and apply. Names that are
   not in your Cloudflare account are listed and left out. The old domain's
   name in values becomes the new one (including Microsoft 365's dashed form,

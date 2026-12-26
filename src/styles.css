@@ -259,7 +259,14 @@ progress { accent-color: var(--text); }
 .clone .stephead { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .clone .stephead label { font-weight: 600; }
 .clone .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; flex: none; }
-.clone #copy-from, .clone #copy-to { max-width: 640px; }
+.clone #copy-to { max-width: 640px; }
+.domainsearch { position: relative; max-width: 640px; }
+.domainsearch input { width: 100%; box-sizing: border-box; }
+.domainsearch-pop { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgb(0 0 0 / .12); overflow: hidden; }
+.domainsearch-pop ul { list-style: none; margin: 0; padding: 4px; max-height: 280px; overflow-y: auto; }
+.domainsearch-pop li { padding: 7px 10px; border-radius: 6px; cursor: pointer; font-family: var(--mono); font-size: 13px; }
+.domainsearch-pop li.on { background: var(--accent-soft); }
+.domainsearch-pop .note { padding: 6px 12px 8px; border-top: 1px solid var(--line-soft); font-size: 12px; }
 .clone .step > .btn { justify-self: start; }
 .clone .note { margin: 0; }
 .clone details.clone-opts summary { cursor: pointer; color: var(--muted); font-size: 13px; }

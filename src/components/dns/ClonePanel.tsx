@@ -1,6 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { cloneRows, DASHED, DOMAIN, parseTargets, stageClone, type CloneRow, type ClonePolicy } from "../../lib/cloneZone";
 import type { Credentials } from "../../lib/credentials";
+import { DomainSearch, matchDomains } from "./DomainSearch";
 import { loadRecords, type Change, type DnsRecord, type Skip, type Zone } from "../../lib/dns";
 
 type Override = Partial<Pick<CloneRow, "include" | "content">>;
@@ -110,10 +111,8 @@ export function ClonePanel({ allZones, loaded, records, credentials, draft, onDr
 
       <div className="step">
         <div className="stephead"><span className="num" aria-hidden="true">1</span><label htmlFor="copy-from">Copy from</label></div>
-        <input id="copy-from" className="m" list="copy-from-domains" value={draft.from} placeholder="Type or choose a domain" autoComplete="off"
-          onChange={(e) => set({ from: e.target.value, overrides: {} })} />
-        <datalist id="copy-from-domains">{allZones.map((z) => <option key={z.id} value={z.name} />)}</datalist>
-        {draft.from.trim() && !source && <p className="note warntext">{draft.from.trim()} is not in this Cloudflare account.</p>}
+        <DomainSearch id="copy-from" label="Copy from" zones={allZones} value={draft.from} onChange={(v) => set({ from: v, overrides: {} })} />
+        {draft.from.trim() && !source && matchDomains(allZones, draft.from).length === 0 && <p className="note warntext">No domain in this Cloudflare account matches {draft.from.trim()}.</p>}
         {source && !sourceRecords && !loadError && <p className="note" role="status">Loading the records of {source.name}…</p>}
         {loadError && <div className="alert" role="alert">Could not load the records of {source?.name}: {loadError}</div>}
       </div>
