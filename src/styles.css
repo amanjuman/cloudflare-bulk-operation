@@ -252,16 +252,19 @@ progress { accent-color: var(--text); }
 .lifetime .f { display: flex; align-items: center; gap: 6px; }
 .row.check label.note { display: flex; align-items: center; gap: 6px; }
 .row.check select { width: auto; min-width: 0; flex: none; }
-.clone fieldset.targets { border: 0; padding: 0; margin: 0; gap: 12px; flex-wrap: wrap; }
-.clone fieldset.targets legend { float: left; padding: 0 6px 0 0; color: var(--muted); }
 .clone .clone-opts { align-items: flex-start; margin: 10px 0; flex-wrap: wrap; }
 .clone .clone-opts textarea { width: 100%; }
+.clone .step { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
+.clone .step:first-of-type { border-top: 0; padding-top: 4px; }
+.clone .stephead { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.clone .stephead label { font-weight: 600; }
+.clone .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; flex: none; }
+.clone #copy-from, .clone #copy-to { max-width: 640px; }
+.clone .step > .btn { justify-self: start; }
+.clone .note { margin: 0; }
+.clone details.clone-opts summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.clone details.clone-opts .row { margin-top: 8px; align-items: flex-start; flex-wrap: wrap; }
 .clone .f { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-.copylist { display: grid; gap: 6px; max-width: 640px; margin-top: 8px; }
-.copylist .f { font-size: 12px; color: var(--muted); margin-top: 6px; }
-.copylist .note { margin: 0; }
-.copylist .btn { justify-self: start; margin-top: 6px; }
-.clone fieldset.targets { max-height: 160px; overflow: auto; }
 .clonetable { width: 100%; border-collapse: collapse; margin: 8px 0 14px; }
 .clonetable th, .clonetable td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .clonetable th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }

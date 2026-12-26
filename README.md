@@ -19,7 +19,7 @@ API with credentials you provide.
 
 ![Connect page](.github/screenshots/connect.png)
 
-| Domains | Copy DNS to another domain |
+| Domains | Copy DNS to other domains |
 | --- | --- |
 | ![Domains](.github/screenshots/domains.png) | ![Copy DNS](.github/screenshots/copy-dns.png) |
 
@@ -37,8 +37,9 @@ API with credentials you provide.
   at once, quick add/delete by pattern, quick TXT, find and replace, edit or
   delete selected records, edit a record in its own row (pencil or
   double-click), or import a CSV.
-  **Copy to another domain** copies one domain's records to one or more
-  others: the old domain's name in values becomes the new one (including
+  **Copy DNS** copies one domain's records to as many others as you like,
+  in one form: pick the domain to copy from, tick the records, paste the
+  domains to copy to (one per line), review, apply. The old domain's name in values becomes the new one (including
   Microsoft 365's dashed form, e.g. `a-com.mail.protection.outlook.com`),
   extra `old → new` pairs can be added, every value can be edited, and
   records that only belong to the old domain (ownership verification codes,

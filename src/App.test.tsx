@@ -167,7 +167,7 @@ describe("App", () => {
     await user.click(screen.getByRole("tab", { name: "Add domains" }));
     expect(await screen.findByLabelText("Domains, one per line")).toBeVisible();
     await user.click(screen.getByRole("tab", { name: "Copy DNS" }));
-    expect(await screen.findByRole("heading", { name: "Copy DNS to another domain" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Copy DNS to other domains" })).toBeVisible();
     await user.click(screen.getByRole("tab", { name: "TXT & SPF check" }));
     expect(await screen.findByRole("heading", { name: "TXT & SPF check" })).toBeVisible();
   });
