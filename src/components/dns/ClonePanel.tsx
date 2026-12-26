@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { cloneRows, DASHED, DOMAIN, stageClone, type CloneRow, type ClonePolicy } from "../../lib/cloneZone";
+import { cloneRows, DASHED, DOMAIN, parseTargets, stageClone, type CloneRow, type ClonePolicy } from "../../lib/cloneZone";
 import type { DnsRecord, Zone } from "../../lib/dns";
 import type { Stage } from "./panels";
 
@@ -14,9 +14,10 @@ function parsePairs(text: string): [string, string][] {
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** Copies one loaded domain's records to other loaded domains, rewriting the old domain's name. */
-export function ClonePanel({ zones, records, onStage, onClose }: { zones: Zone[]; records: DnsRecord[]; onStage: Stage; onClose: () => void }) {
-  const [from, setFrom] = useState("");
-  const [targets, setTargets] = useState<Set<string>>(new Set());
+export function ClonePanel({ zones, records, onStage, onClose, defaultFrom }: { zones: Zone[]; records: DnsRecord[]; onStage: Stage; onClose: () => void; /** Zone id to start copying from; every other loaded domain starts ticked. */ defaultFrom?: string }) {
+  const start = zones.some((z) => z.id === defaultFrom) ? defaultFrom! : "";
+  const [from, setFrom] = useState(start);
+  const [targets, setTargets] = useState<Set<string>>(() => new Set(start ? zones.filter((z) => z.id !== start).map((z) => z.id) : []));
   const [pairs, setPairs] = useState("");
   const [policy, setPolicy] = useState<ClonePolicy>("usual");
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
@@ -117,5 +118,36 @@ export function ClonePanel({ zones, records, onStage, onClose }: { zones: Zone[]
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * The Copy DNS page's first step: one domain to copy from, and a pasted list (one per line) of the
+ * domains to copy to. Names not in the account are listed and left out.
+ */
+export function CopyListForm({ domains, from, to, onFrom, onTo, onLoad }: {
+  domains: Zone[]; from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void; onLoad: (source: Zone, targets: Zone[]) => void;
+}) {
+  const source = domains.find((d) => d.name.toLowerCase() === from.trim().toLowerCase().replace(/\.+$/, ""));
+  const { zones, missing, hasSource } = parseTargets(to, domains, source?.name ?? from);
+  return (
+    <div className="copylist">
+      <label className="f" htmlFor="copy-from">Copy from</label>
+      <input id="copy-from" className="m" list="copy-from-domains" value={from} placeholder="Type or choose a domain" autoComplete="off" onChange={(e) => onFrom(e.target.value)} />
+      <datalist id="copy-from-domains">{domains.map((d) => <option key={d.id} value={d.name} />)}</datalist>
+      {from.trim() && !source && <p className="note warntext">{from.trim()} is not in this Cloudflare account.</p>}
+      <label className="f" htmlFor="copy-to">Copy to (one domain per line)</label>
+      <textarea id="copy-to" className="full m" rows={8} value={to} placeholder={"example.net\nexample.org"} onChange={(e) => onTo(e.target.value)} />
+      <p className="note">
+        {plural(zones.length, "domain")} to copy to{hasSource ? " (the domain you copy from is left out)" : ""}.
+        {" "}Add any new domain on Add domains first.
+      </p>
+      {missing.length > 0 && (
+        <p className="note warntext">Not in this Cloudflare account, left out: {missing.slice(0, 20).join(", ")}{missing.length > 20 ? ` and ${missing.length - 20} more` : ""}</p>
+      )}
+      <button className="btn primary" disabled={!source || zones.length === 0} onClick={() => source && onLoad(source, zones)}>
+        {source ? `Load ${source.name} and ${plural(zones.length, "domain")} to copy to` : "Load these domains"}
+      </button>
+    </div>
   );
 }

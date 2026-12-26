@@ -257,6 +257,11 @@ progress { accent-color: var(--text); }
 .clone .clone-opts { align-items: flex-start; margin: 10px 0; flex-wrap: wrap; }
 .clone .clone-opts textarea { width: 100%; }
 .clone .f { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.copylist { display: grid; gap: 6px; max-width: 640px; margin-top: 8px; }
+.copylist .f { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.copylist .note { margin: 0; }
+.copylist .btn { justify-self: start; margin-top: 6px; }
+.clone fieldset.targets { max-height: 160px; overflow: auto; }
 .clonetable { width: 100%; border-collapse: collapse; margin: 8px 0 14px; }
 .clonetable th, .clonetable td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .clonetable th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }

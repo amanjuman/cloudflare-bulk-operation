@@ -10,7 +10,7 @@ import { useFlash } from "../../lib/useFlash";
 import { useRunner } from "../../lib/useRunner";
 import { DataTable, type Column } from "../DataTable";
 import { RunView } from "../RunView";
-import { ClonePanel } from "./ClonePanel";
+import { ClonePanel, CopyListForm } from "./ClonePanel";
 import { TxtCheckPanel } from "./TxtCheckPanel";
 import { DmarcManagement } from "./DmarcManagement";
 import { AddRecordsPanel, DmarcPanel, EditSelectedPanel, FindReplacePanel, ImportCsvPanel, QuickChangePanel, QuickTxtPanel } from "./panels";
@@ -73,6 +73,9 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
   const [failedLoads, setFailedLoads] = useState<{ domain: string; message: string }[]>([]);
   const abort = useRef<AbortController | null>(null);
   const [pickerOpen, setPickerOpen] = useState(true);
+  const [copyFrom, setCopyFrom] = useState("");
+  const [copyTo, setCopyTo] = useState("");
+  const [copySource, setCopySource] = useState("");
   const recordsRef = useRef<HTMLElement | null>(null);
 
   const loadRecords = useCallback(async (zones: Zone[]) => {
@@ -286,7 +289,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
         <div className="grow">
           <h1>{isDmarc ? "DMARC" : isClone ? "Copy DNS to another domain" : isCheck ? "TXT & SPF check" : "DNS records"}</h1>
           <p className="sub">
-            {isDmarc ? "Add or update the DMARC record of many domains at once · " : isClone ? "Copy every record of one domain to one or more others, with the domain name rewritten · " : isCheck ? "Find and fix TXT records: missing quotes, several SPF or DMARC records, duplicates, risky SPF · " : records ? `${recs.length} records across ${loaded.length} domains · ` : ""}
+            {isDmarc ? "Add or update the DMARC record of many domains at once · " : isClone ? "Copy every record of one domain to one or many others (paste a list), with the domain name rewritten · " : isCheck ? "Find and fix TXT records: missing quotes, several SPF or DMARC records, duplicates, risky SPF · " : records ? `${recs.length} records across ${loaded.length} domains · ` : ""}
             nothing is sent until you review and apply
           </p>
         </div>
@@ -303,8 +306,22 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             <button className="btn" onClick={() => setPickerOpen(true)}>Change domains</button>
             <button className="btn" disabled={loading} onClick={() => void loadRecords(loaded)}><Icon name="refresh" /> Reload</button>
           </div>
-        ) : (<>
-        <div className="row"><strong className="grow">1. {isClone ? "Tick the domain to copy from and the new domain(s)" : isCheck ? "Pick the domains to check" : "Pick domains"} ({picked.size} picked)</strong>
+        ) : isClone ? (<>
+        <div className="row"><strong className="grow">1. Choose the domain to copy from and paste the domains to copy to</strong>
+          {loading && progress && (
+            <>
+              <span className="note" role="status">Loading {progress.done} of {progress.total} domains…</span>
+              <progress max={progress.total} value={progress.done} aria-label="Loading records" />
+              <button className="btn" onClick={cancelLoad}>Cancel</button>
+            </>
+          )}
+        </div>
+        {domainsError ? <div className="alert" role="alert">{domainsError}</div> : domains === null ? <p className="sub">Loading domains…</p> : (
+          <CopyListForm domains={domains.map(({ id, name }) => ({ id, name }))} from={copyFrom} to={copyTo} onFrom={setCopyFrom} onTo={setCopyTo}
+            onLoad={(source, targets) => { setCopySource(source.id); void loadRecords([source, ...targets]); }} />
+        )}
+        </>) : (<>
+        <div className="row"><strong className="grow">1. {isCheck ? "Pick the domains to check" : "Pick domains"} ({picked.size} picked)</strong>
           {loading && progress ? (
             <>
               <span className="note" role="status">Loading {progress.done} of {progress.total} domains…</span>
@@ -345,7 +362,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             <span className="art"><Icon name={isDmarc ? "mail" : isClone ? "copy" : "table"} size={30} /></span>
             <strong>{isDmarc ? "No DMARC loaded yet" : "No records loaded yet"}</strong>
             <span>{isClone
-              ? "Tick the old domain and the new domain(s) above, then press Load these domains. Add the new domain on Add domains first if it is not in Cloudflare yet."
+              ? "Choose the domain to copy from above and paste the domains to copy to, one per line, then load them. Add any new domain on Add domains first if it is not in Cloudflare yet."
               : `Tick the domains above and press ${loadLabel}.`} Nothing changes until you review and apply.</span>
           </div>
         ) : (
@@ -379,7 +396,7 @@ export function DnsTab({ accounts, credentials, mode = "dns" }: Props) {
             {panel === "edit" && <EditSelectedPanel selected={selectedRecords} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "find" && <FindReplacePanel records={shown} onStage={stage} onSelect={(ids) => setSelected(new Set(ids))} onClose={() => setPanel(null)} />}
             {panel === "txtcheck" && <TxtCheckPanel records={recs} credentials={credentials} onStage={stage} onClose={() => setPanel(null)} />}
-            {panel === "clone" && <ClonePanel zones={loaded} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
+            {panel === "clone" && <ClonePanel key={loaded.map((z) => z.id).join()} zones={loaded} records={recs} defaultFrom={copySource} onStage={stage} onClose={() => setPanel(null)} />}
             {panel === "import" && <ImportCsvPanel zones={loaded} allZones={(domains ?? []).map(({ id, name }) => ({ id, name }))} records={recs} onStage={stage} onClose={() => setPanel(null)} />}
             <DataTable rows={tableRecs} columns={RECORD_COLUMNS} rowId={(r) => r.id} selected={selected} onSelected={setSelected} noun="record"
               searchPlaceholder="Search records" exportName={isDmarc ? "dmarc-records" : "dns-records"} feedback={feedback} extraFilter={focusFilter} onShownChange={setShown} slashFocus

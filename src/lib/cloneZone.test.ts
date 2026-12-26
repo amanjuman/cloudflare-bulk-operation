@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DnsRecord } from "./dns";
-import { cloneRows, stageClone, type CloneRow } from "./cloneZone";
+import { cloneRows, parseTargets, stageClone, type CloneRow } from "./cloneZone";
 
 let n = 0;
 const rec = (zone: string, type: string, name: string, content: string, extra: Partial<DnsRecord> = {}): DnsRecord => ({
@@ -114,5 +114,21 @@ describe("stageClone", () => {
     const parked = rec("b.com", "A", "b.com", "203.0.113.9");
     expect(stageClone(rows, [zones[0]!], [parked], "skip").changes).toEqual([]);
     expect(stageClone(rows, [zones[0]!], [parked], "usual").changes).toEqual([expect.objectContaining({ kind: "update", recordId: parked.id })]);
+  });
+});
+
+describe("parseTargets", () => {
+  const all = [{ id: "za", name: "a.com" }, { id: "zb", name: "b.com" }, { id: "zc", name: "c.org" }];
+  it("reads one domain per line (or commas/spaces), ignores case, links and repeats, and keeps the pasted order", () => {
+    const r = parseTargets("C.org\n https://b.com/path \n\nb.com, c.org.\n", all, "a.com");
+    expect(r.zones).toEqual([{ id: "zc", name: "c.org" }, { id: "zb", name: "b.com" }]);
+    expect(r.missing).toEqual([]);
+    expect(r.hasSource).toBe(false);
+  });
+  it("lists names that are not in the account and leaves out the domain being copied from", () => {
+    const r = parseTargets("b.com\nnew-shop.net\na.com\nnew-shop.net", all, "a.com");
+    expect(r.zones).toEqual([{ id: "zb", name: "b.com" }]);
+    expect(r.missing).toEqual(["new-shop.net"]);
+    expect(r.hasSource).toBe(true);
   });
 });

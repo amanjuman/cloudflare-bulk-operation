@@ -97,15 +97,23 @@ describe("DnsTab", () => {
     expect(writes).toEqual([`POST /api/zones/${Z2}/dns_records {"type":"TXT","name":"b.net","content":"site=b.net","ttl":1}`]);
   });
 
-  it("in Copy DNS mode, opens the copy form as soon as the domains are loaded", async () => {
-    cloudflare();
+  it("in Copy DNS mode, copies one domain to a pasted list of domains, skipping names not in the account", async () => {
+    const writes = cloudflare();
     const user = userEvent.setup();
     render(<DnsTab accounts={[A1]} credentials={creds} mode="clone" />);
-    await screen.findByText("a.com");
-    expect(screen.getByText(/Tick the domain to copy from and the new domain/)).toBeInTheDocument();
-    await user.click(screen.getAllByRole("checkbox", { name: "Select all shown" })[0]!);
-    await user.click(screen.getByRole("button", { name: "Load these domains (2)" }));
-    expect(await screen.findByRole("region", { name: "Copy DNS to another domain" })).toBeInTheDocument();
+    await user.type(await screen.findByLabelText("Copy from"), "a.com");
+    await user.type(screen.getByLabelText("Copy to (one domain per line)"), "B.net{Enter}nope.org{Enter}a.com");
+    expect(screen.getByText(/Not in this Cloudflare account, left out: nope.org/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Load a.com and 1 domain to copy to" }));
+    const panel = await screen.findByRole("region", { name: "Copy DNS to another domain" });
+    expect(within(panel).getByLabelText("Copy from")).toHaveValue(Z1);
+    expect(within(panel).getByRole("checkbox", { name: "b.net" })).toBeChecked();
+    await user.click(within(panel).getByRole("checkbox", { name: "Copy A @" }));
+    await user.click(within(panel).getByRole("button", { name: "Stage 1 record for 1 domain" }));
+    await user.click(screen.getByRole("button", { name: "Preview and apply" }));
+    await user.click(screen.getByRole("button", { name: "Apply 1 change" }));
+    expect(await screen.findByText(/Finished: 1 of 1/)).toBeInTheDocument();
+    expect(writes).toEqual([`POST /api/zones/${Z2}/dns_records {"type":"TXT","name":"b.net","content":"hello","ttl":1}`]);
   });
 
   it("in TXT & SPF check mode, lists problems after loading and fixes the ticked ones after a preview", async () => {

@@ -132,3 +132,26 @@ export function stageClone(rows: CloneRow[], targets: Zone[], records: DnsRecord
   }
   return { changes, skipped };
 }
+
+/**
+ * Reads a pasted list of domains to copy to (one per line; commas and spaces also work) and
+ * matches it against the account's domains. Links and trailing dots are tidied, repeats dropped.
+ */
+export function parseTargets(text: string, domains: Zone[], from: string): { zones: Zone[]; missing: string[]; hasSource: boolean } {
+  const byName = new Map(domains.map((d) => [d.name.toLowerCase(), d]));
+  const source = from.trim().toLowerCase();
+  const seen = new Set<string>();
+  const zones: Zone[] = [];
+  const missing: string[] = [];
+  let hasSource = false;
+  for (const raw of text.split(/[\s,;]+/)) {
+    const name = raw.toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/[/?#].*$/, "").replace(/\.+$/, "");
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    if (name === source) { hasSource = true; continue; }
+    const z = byName.get(name);
+    if (z) zones.push({ id: z.id, name: z.name });
+    else missing.push(name);
+  }
+  return { zones, missing, hasSource };
+}
