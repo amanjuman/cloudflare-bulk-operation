@@ -70,7 +70,8 @@ API with credentials you provide.
   alignment for all of them. Existing records can be replaced or left alone;
   report addresses already there (such as Cloudflare DMARC Management) are
   kept by default. Cloudflare DMARC Management can be turned on or off for
-  the loaded domains, with each domain's status shown.
+  the loaded domains, with each domain's status shown; filter to the domains
+  where it is off (or on), tick the ones you want, or act on all shown.
 - **Email Sending:** onboard many domains (or a subdomain of each, e.g.
   `mail.`) to Cloudflare Email Sending. Each domain's status is shown; a
   preview runs Cloudflare's own dry run, lists the DNS records it uses and
@@ -115,6 +116,13 @@ to edit that token.
   Global API key.
 - They stay in your browser: in this tab only by default, or on this device
   if you tick "Remember on this device". Disconnect wipes them.
+- If you work for several companies, you can tick "Save this key in this
+  browser" and give it a company name. Saved keys are listed on the connect
+  page (one click to connect) and in the side menu under **Switch company**.
+  They are kept as-is in this browser's local storage, without a password,
+  until you press **Forget**; Disconnect does not remove them. Anyone using
+  that browser profile can use them, so only save keys on your own computer.
+  Nothing is saved unless you tick the box.
 - The page sends them with each request to this site's Worker, which passes
   them to `api.cloudflare.com` for that one call and keeps nothing. It has no
   database, no logs of requests, and no accounts of its own.

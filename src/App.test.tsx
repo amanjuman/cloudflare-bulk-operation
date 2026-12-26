@@ -300,6 +300,44 @@ describe("App", () => {
     expect(await screen.findByText(/Signs out in (59|60) min/)).toBeInTheDocument();
   });
 
+  it("saves a key under a company name; after disconnecting it connects again in one click, and can be forgotten", async () => {
+    cloudflare([{ id: "a1", name: "Main" }]);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText("Cloudflare API token"), "tok-acme");
+    await user.click(screen.getByRole("checkbox", { name: "Save this key in this browser" }));
+    expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
+    await user.type(screen.getByLabelText("Company name"), "Acme");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await within(screen.getByRole("banner")).findByText("Acme")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Disconnect" }));
+    const saved = await screen.findByRole("region", { name: "Saved keys" });
+    await user.click(within(saved).getByRole("button", { name: "Connect to Acme" }));
+    expect(await screen.findByRole("tab", { name: "Domains" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Disconnect" }));
+    await user.click(within(await screen.findByRole("region", { name: "Saved keys" })).getByRole("button", { name: "Forget Acme" }));
+    expect(screen.queryByRole("region", { name: "Saved keys" })).not.toBeInTheDocument();
+    expect(localStorage.getItem("cfbm.savedKeys")).toBeNull();
+  });
+
+  it("switches to another saved company from the side menu", async () => {
+    const fetch = cloudflare([{ id: "a1", name: "Main" }]);
+    localStorage.setItem("cfbm.savedKeys", JSON.stringify([{ tag: "Acme", credentials: { kind: "token", token: "tok-a" } }, { tag: "Beta", credentials: { kind: "token", token: "tok-b" } }]));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(within(await screen.findByRole("region", { name: "Saved keys" })).getByRole("button", { name: "Connect to Acme" }));
+    const banner = await screen.findByRole("banner");
+    await within(banner).findByText("Acme");
+    fetch.mockClear();
+    await user.selectOptions(within(banner).getByLabelText("Switch company"), "Beta");
+    expect(await within(await screen.findByRole("banner")).findByText("Beta")).toBeInTheDocument();
+    const auth = fetch.mock.calls.map(([, init]) => (init?.headers as Record<string, string>)?.Authorization);
+    expect(auth).toContain("Bearer tok-b");
+    expect(auth).not.toContain("Bearer tok-a");
+    expect(sessionStorage.getItem(KEY)).toContain("tok-b");
+  });
+
   it("disconnects and wipes stored credentials", async () => {
     cloudflare([{ id: "a1", name: "Main" }]);
     const user = await connectWithToken("tok", true);

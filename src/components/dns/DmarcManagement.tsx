@@ -22,6 +22,8 @@ export function DmarcManagement({ zones, credentials, onChanged }: Props) {
   const [statuses, setStatuses] = useState<Map<string, Status>>(new Map());
   const [confirm, setConfirm] = useState<{ enabled: boolean; zones: Zone[] } | null>(null);
   const [reload, setReload] = useState(0);
+  const [show, setShow] = useState<"all" | "off" | "on" | "error">("all");
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
   const run = useRunner();
 
   useEffect(() => {
@@ -44,8 +46,14 @@ export function DmarcManagement({ zones, credentials, onChanged }: Props) {
 
   const isOn = (z: Zone) => { const s = statuses.get(z.id); return !!s && "enabled" in s && s.enabled; };
   const isOff = (z: Zone) => { const s = statuses.get(z.id); return !!s && "enabled" in s && !s.enabled; };
-  const off = zones.filter(isOff);
-  const on = zones.filter(isOn);
+  const isError = (z: Zone) => { const s = statuses.get(z.id); return !!s && "error" in s; };
+  const shown = zones.filter(show === "off" ? isOff : show === "on" ? isOn : show === "error" ? isError : () => true);
+  // Buttons act on the ticked domains, or on every domain shown when none is ticked.
+  const target = ticked.size ? shown.filter((z) => ticked.has(z.id)) : shown;
+  const off = target.filter(isOff);
+  const on = target.filter(isOn);
+  const toggle = (id: string) => setTicked((t) => { const n = new Set(t); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const allTicked = shown.length > 0 && shown.every((z) => ticked.has(z.id));
   const plural = (n: number) => `${n} domain${n === 1 ? "" : "s"}`;
 
   function start(c: { enabled: boolean; zones: Zone[] }) {
@@ -67,7 +75,7 @@ export function DmarcManagement({ zones, credentials, onChanged }: Props) {
       </p>
       {run.state ? (
         <RunView state={run.state} controls={run.controls} closeLabel="Done"
-          onClose={() => { run.clear(); setConfirm(null); setReload((n) => n + 1); onChanged(); }} />
+          onClose={() => { run.clear(); setConfirm(null); setTicked(new Set()); setReload((n) => n + 1); onChanged(); }} />
       ) : confirm ? (
         <div className="panel warnbox">
           <p>Turn {confirm.enabled ? "on" : "off"} Cloudflare DMARC Management for {plural(confirm.zones.length)}:</p>
@@ -80,24 +88,34 @@ export function DmarcManagement({ zones, credentials, onChanged }: Props) {
       ) : (
         <>
           <div className="row toolbar">
+            <label htmlFor="dmarc-show" className="note">Show</label>
+            <select id="dmarc-show" value={show} onChange={(e) => { setShow(e.target.value as typeof show); setTicked(new Set()); }}>
+              <option value="all">All ({zones.length})</option>
+              <option value="off">Off ({zones.filter(isOff).length})</option>
+              <option value="on">On ({zones.filter(isOn).length})</option>
+              {zones.some(isError) && <option value="error">Could not check ({zones.filter(isError).length})</option>}
+            </select>
             <button className="btn primary" disabled={off.length === 0} onClick={() => setConfirm({ enabled: true, zones: off })}>Turn on for {plural(off.length)}</button>
             <button className="btn" disabled={on.length === 0} onClick={() => setConfirm({ enabled: false, zones: on })}>Turn off for {plural(on.length)}</button>
             {statuses.size < zones.length && <span className="note" role="status">Checking {statuses.size} of {zones.length}…</span>}
+            {ticked.size > 0 && <span className="note">{ticked.size} ticked · <button className="btn link" onClick={() => setTicked(new Set())}>Clear</button></span>}
           </div>
           <div className="tablewrap">
             <table>
-              <thead><tr><th>Domain</th><th>DMARC Management</th><th>Note</th></tr></thead>
+              <thead><tr><th><input type="checkbox" aria-label="Select all shown" checked={allTicked} onChange={() => setTicked(allTicked ? new Set() : new Set(shown.map((z) => z.id)))} /></th><th>Domain</th><th>DMARC Management</th><th>Note</th></tr></thead>
               <tbody>
-                {zones.map((z) => {
+                {shown.map((z) => {
                   const s = statuses.get(z.id);
                   return (
                     <tr key={z.id}>
+                      <td><input type="checkbox" aria-label={`Select ${z.name}`} checked={ticked.has(z.id)} onChange={() => toggle(z.id)} /></td>
                       <td>{z.name}</td>
                       <td>{!s ? "…" : "error" in s ? <span className="pill bad">Could not check</span> : <span className={`pill ${s.enabled ? "ok" : "info"}`}>{s.enabled ? "On" : "Off"}</span>}</td>
                       <td className="wrap">{!s ? "" : "error" in s ? s.error : s.status ? NOTES[s.status] ?? s.status : s.enabled ? "Receiving reports" : ""}</td>
                     </tr>
                   );
                 })}
+                {shown.length === 0 && <tr><td colSpan={4} className="note">No domain matches this filter.</td></tr>}
               </tbody>
             </table>
           </div>

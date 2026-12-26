@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { Account } from "../lib/api";
 import { checkCredentials, type ConnectError } from "../lib/connect";
 import { credentialsComplete, normalizeCredentials, saveCredentials, type Credentials } from "../lib/credentials";
+import { forgetSavedKey, listSavedKeys, saveKey, savedTagFor, type SavedKey } from "../lib/savedKeys";
 import { accountTokenUrl, ALL_SCOPES, DEPLOY_OWN_COPY_URL, permissionsFor, SCOPES, userTokenUrl, type Scope } from "../permissions";
 import { cloudflareEndDate, LIFETIMES, signOutAt, type Lifetime } from "../lib/lifetime";
 import { Hero } from "./Hero";
@@ -21,10 +22,10 @@ const STEPS: [IconName, string, string][] = [
   ["check", "Apply", "with progress, pause, and retry of failures"],
 ];
 
-export type Connected = { credentials: Credentials; remember: boolean; accounts: Account[]; /** When the app forgets the credentials. */ signOutAt?: number };
+export type Connected = { credentials: Credentials; remember: boolean; accounts: Account[]; /** When the app forgets the credentials. */ signOutAt?: number; /** Company name of a key saved in this browser. */ tag?: string };
 
 type Props = {
-  onConnected: (c: Connected) => void;
+  onConnected: (c: Connected, fromSaved?: boolean) => void;
   initialError?: ConnectError | null;
   initialRemember?: boolean;
 };
@@ -42,10 +43,25 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
   const endDate = cloudflareEndDate(lifetime);
   const lifetimeLabel = LIFETIMES.find((l) => l.id === lifetime)!.label;
   const lifetimeOptions = LIFETIMES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>);
+  const [saved, setSaved] = useState<SavedKey[]>(listSavedKeys);
+  const [save, setSave] = useState(false);
+  const [tag, setTag] = useState("");
+  const [busyTag, setBusyTag] = useState("");
   const toggleScope = (id: Scope) => setScopes((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   const credentials: Credentials = mode === "token" ? { kind: "token", token } : { kind: "key", email, key };
-  const canSubmit = credentialsComplete(credentials) && !checking;
+  const canSubmit = credentialsComplete(credentials) && !checking && !busyTag && (!save || tag.trim() !== "");
+
+  /** Connects with a key saved in this browser. Saved keys have no sign-out time: they stay until forgotten. */
+  async function useSaved(k: SavedKey) {
+    setBusyTag(k.tag);
+    setError(null);
+    const result = await checkCredentials(k.credentials);
+    setBusyTag("");
+    if (!result.ok) return setError(result.error);
+    saveCredentials(k.credentials, false);
+    onConnected({ credentials: k.credentials, remember: false, accounts: result.accounts, tag: k.tag }, true);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -61,7 +77,9 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
     }
     const at = signOutAt(lifetime);
     saveCredentials(creds, remember, at);
-    onConnected({ credentials: creds, remember, accounts: result.accounts, ...(at ? { signOutAt: at } : {}) });
+    if (save) saveKey(tag, creds);
+    const savedTag = savedTagFor(creds);
+    onConnected({ credentials: creds, remember, accounts: result.accounts, ...(at ? { signOutAt: at } : {}), ...(savedTag ? { tag: savedTag } : {}) });
   }
 
   return (
@@ -82,6 +100,24 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
         </ul>
       </section>
       <div className="connect">
+        {saved.length > 0 && (
+          <section className="panel savedkeys" aria-label="Saved keys">
+            <h2 className="cardtitle"><Icon name="building" size={18} /> Saved keys</h2>
+            <ul>
+              {saved.map((k) => (
+                <li key={k.tag} className="row">
+                  <button type="button" className="btn grow" aria-label={`Connect to ${k.tag}`} disabled={!!busyTag || checking} onClick={() => void useSaved(k)}>
+                    {busyTag === k.tag ? <Spinner /> : <Icon name="key" />} <strong>{k.tag}</strong>
+                    <span className="note">{k.credentials.kind === "token" ? "API token" : `Global API key · ${k.credentials.email}`}</span>
+                  </button>
+                  <button type="button" className="btn link" aria-label={`Forget ${k.tag}`} title="Remove this key from this browser"
+                    onClick={() => { forgetSavedKey(k.tag); setSaved(listSavedKeys()); }}>Forget</button>
+                </li>
+              ))}
+            </ul>
+            <p className="note">Saved in this browser only, without a password: anyone using this browser profile can use them.</p>
+          </section>
+        )}
         <form className="panel" onSubmit={submit}>
           <h2 className="cardtitle"><Icon name="key" size={18} /> Connect your Cloudflare account</h2>
           <div className="seg" role="radiogroup" aria-label="How to connect">
@@ -158,6 +194,20 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
             <select id="cf-signout" value={lifetime} onChange={(e) => setLifetime(e.target.value as Lifetime)}>{lifetimeOptions}</select>
           </div>
 
+          <div className="savekey">
+            <label className="row"><input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} /> Save this key in this browser</label>
+            {save && (
+              <>
+                <label className="f" htmlFor="cf-tag">Company name</label>
+                <input id="cf-tag" className="full" value={tag} maxLength={60} placeholder="e.g. Acme Ltd" onChange={(e) => setTag(e.target.value)} />
+                <p className="note">
+                  Lets you switch between companies without finding the key again. It is kept as-is in this browser (no password), stays until you
+                  press Forget, and is only ever sent to Cloudflare. Use it only on your own computer.
+                </p>
+              </>
+            )}
+          </div>
+
           {error && (
             <div className="alert" role="alert">
               <strong>{error.title}</strong>
@@ -171,7 +221,7 @@ export function ConnectPage({ onConnected, initialError = null, initialRemember 
         </form>
         <p className="note privacy">
           <Icon name="shield" /> Your credentials stay in this browser and are passed straight to Cloudflare with each request. This site stores
-          nothing and has no accounts. The code is open source; you can{" "}
+          nothing and has no accounts; keys you choose to save are kept in this browser only. The code is open source; you can{" "}
           {DEPLOY_OWN_COPY_URL ? <a href={DEPLOY_OWN_COPY_URL} rel="noreferrer">deploy your own copy</a> : "deploy your own copy"}.
         </p>
       </div>

@@ -26,12 +26,18 @@ type Props = {
   accounts: Account[];
   /** When the app will sign out by itself, if a time limit was chosen. */
   signOutAt?: number;
+  /** Company name of the saved key in use. */
+  tag?: string;
+  /** Other saved companies to switch to. */
+  otherTags?: string[];
+  /** Switches to a saved company; an empty name means "add another key" (back to the connect page). */
+  onSwitch?: (tag: string) => void;
   onActivity: () => void;
   onDisconnect: () => void;
 };
 
 /** The app's side menu (a top bar on narrow screens). */
-export function TopBar({ tab, onTab, accounts, signOutAt, onActivity, onDisconnect }: Props) {
+export function TopBar({ tab, onTab, accounts, signOutAt, tag, otherTags = [], onSwitch, onActivity, onDisconnect }: Props) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (signOutAt === undefined) return;
@@ -54,7 +60,15 @@ export function TopBar({ tab, onTab, accounts, signOutAt, onActivity, onDisconne
         ))}
       </nav>
       <div className="right">
-        <span className="acct" title={accounts.map((a) => a.name).join(", ")}>{label}</span>
+        {tag && <span className="acct company">{tag}</span>}
+        <span className={tag ? "note" : "acct"} title={accounts.map((a) => a.name).join(", ")}>{label}</span>
+        {onSwitch && (otherTags.length > 0 || tag) && (
+          <select aria-label="Switch company" className="switch" value="" onChange={(e) => onSwitch(e.target.value === "+" ? "" : e.target.value)}>
+            <option value="" disabled>Switch company…</option>
+            {otherTags.map((t) => <option key={t} value={t}>{t}</option>)}
+            <option value="+">Add another key…</option>
+          </select>
+        )}
         <UsageMeter />
         {signOutAt !== undefined && (
           <span className="signout" title={`Signs out at ${new Date(signOutAt).toLocaleString()}`}>

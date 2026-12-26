@@ -10,7 +10,8 @@ import { PermissionsPage } from "./components/PermissionsPage";
 import { TopBar, type Tab } from "./components/TopBar";
 import { clearActivity } from "./lib/activity";
 import { checkCredentials, type ConnectError } from "./lib/connect";
-import { clearCredentials, loadCredentials } from "./lib/credentials";
+import { clearCredentials, loadCredentials, saveCredentials } from "./lib/credentials";
+import { listSavedKeys, savedTagFor } from "./lib/savedKeys";
 
 type State =
   | { phase: "starting" }
@@ -61,7 +62,8 @@ export function App() {
     void checkCredentials(stored.credentials).then((r) => {
       if (!live) return;
       if (r.ok) {
-        const session = { ...stored, accounts: r.accounts };
+        const tag = savedTagFor(stored.credentials);
+        const session = { ...stored, accounts: r.accounts, ...(tag ? { tag } : {}) };
         // The permission check already passed in this browser tab: go straight back in.
         if (sessionStorage.getItem(PERMS_OK) === "1") return setState({ phase: "app", session });
         return setState({ phase: "permissions", session, autoContinue: true });
@@ -87,7 +89,8 @@ export function App() {
     return () => clearTimeout(timer);
   }, [signOutTime]);
 
-  function disconnect(error: ConnectError | null = null) {
+  /** Forgets the session and everything shown for it. Keys saved under a company name stay. */
+  function reset() {
     clearCredentials();
     sessionStorage.removeItem(PERMS_OK);
     history.replaceState(null, "", window.location.pathname);
@@ -95,7 +98,20 @@ export function App() {
     setActivityOpen(false);
     setVisited(new Set(["domains"]));
     setTab("domains");
+  }
+
+  function disconnect(error: ConnectError | null = null) {
+    reset();
     setState({ phase: "connect", error, remember: false });
+  }
+
+  /** Switches to another saved company's key: a fresh start, as if connecting with it. */
+  function switchTo(tag: string) {
+    const k = listSavedKeys().find((s) => s.tag === tag);
+    if (!k) return;
+    reset();
+    saveCredentials(k.credentials, false);
+    setState({ phase: "starting" });
   }
 
   if (state.phase === "starting") {
@@ -111,9 +127,9 @@ export function App() {
       <ConnectPage
         initialError={state.error}
         initialRemember={state.remember}
-        onConnected={(session) => {
+        onConnected={(session, fromSaved) => {
           sessionStorage.removeItem(PERMS_OK);
-          setState({ phase: "permissions", session, autoContinue: false });
+          setState({ phase: "permissions", session, autoContinue: !!fromSaved });
         }}
       />
     );
@@ -142,6 +158,9 @@ export function App() {
         onTab={openTab}
         accounts={state.session.accounts}
         signOutAt={state.session.signOutAt}
+        tag={state.session.tag}
+        otherTags={listSavedKeys().map((k) => k.tag).filter((t) => t !== state.session.tag)}
+        onSwitch={(t) => (t ? switchTo(t) : disconnect())}
         onActivity={() => setActivityOpen((o) => !o)}
         onDisconnect={() => disconnect()}
       />

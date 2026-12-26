@@ -286,3 +286,13 @@ progress { accent-color: var(--text); }
 .steps .num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--text); color: #fff; font-size: 11px; font-weight: 700; }
 .txtcheck .old { text-decoration: line-through; color: var(--muted); }
 .txtcheck td .m { word-break: break-all; max-width: 420px; }
+
+/* Keys saved in this browser under a company name */
+.savedkeys { margin-bottom: 14px; }
+.savedkeys ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.savedkeys li .btn.grow { justify-content: flex-start; gap: 8px; text-align: left; }
+.savedkeys li .btn .note { margin-left: auto; font-weight: 400; }
+.savekey { margin: 10px 0 4px; display: grid; gap: 6px; }
+.savekey .note { margin: 0; }
+.sidebar .acct.company { font-weight: 700; }
+.sidebar select.switch { width: 100%; margin: 6px 0 2px; font-size: 13px; }
